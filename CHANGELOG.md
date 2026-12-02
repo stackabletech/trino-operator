@@ -10,15 +10,15 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- The Trino container now exits with Trino's exit status instead of always `0` ([#XXX]).
+- The Trino container now exits with Trino's exit status instead of always `0` ([#981]).
 - A `TrinoCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
   crashes the operator. Resolving the product image panicked when it truncated the version label
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Trino cluster until the object was deleted. The object
-  is now rejected with a reconciliation error ([#XXX]).
+  is now rejected with a reconciliation error ([#981]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
-[#XXX]: https://github.com/stackabletech/trino-operator/pull/XXX
+[#981]: https://github.com/stackabletech/trino-operator/pull/981
 
 ## [26.11.0] - 2026-11-20
 
