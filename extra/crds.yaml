@@ -4810,14 +4810,14 @@ spec:
                               When upgrading again, the tracked `value` is only applied if the field still contains this
                               value. Otherwise, the field was changed by a user in the older version and that change is
                               kept instead.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                           jsonPath:
                             description: The name of the field of the custom resource this value is for.
                             type: string
                           value:
                             description: The value to be used when upgrading or downgrading the custom resource.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                         required:
                         - jsonPath
@@ -4839,14 +4839,14 @@ spec:
                               When upgrading again, the tracked `value` is only applied if the field still contains this
                               value. Otherwise, the field was changed by a user in the older version and that change is
                               kept instead.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                           jsonPath:
                             description: The name of the field of the custom resource this value is for.
                             type: string
                           value:
                             description: The value to be used when upgrading or downgrading the custom resource.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                         required:
                         - jsonPath
@@ -4855,12 +4855,7 @@ spec:
                       type: array
                     description: List of values needed when upgrading to a particular version.
                     type: object
-                required:
-                - downgrades
-                - upgrades
                 type: object
-            required:
-            - changedValues
             type: object
         required:
         - spec
@@ -5670,14 +5665,14 @@ spec:
                               When upgrading again, the tracked `value` is only applied if the field still contains this
                               value. Otherwise, the field was changed by a user in the older version and that change is
                               kept instead.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                           jsonPath:
                             description: The name of the field of the custom resource this value is for.
                             type: string
                           value:
                             description: The value to be used when upgrading or downgrading the custom resource.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                         required:
                         - jsonPath
@@ -5699,14 +5694,14 @@ spec:
                               When upgrading again, the tracked `value` is only applied if the field still contains this
                               value. Otherwise, the field was changed by a user in the older version and that change is
                               kept instead.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                           jsonPath:
                             description: The name of the field of the custom resource this value is for.
                             type: string
                           value:
                             description: The value to be used when upgrading or downgrading the custom resource.
-                            type: object
+                            nullable: true
                             x-kubernetes-preserve-unknown-fields: true
                         required:
                         - jsonPath
@@ -5715,12 +5710,7 @@ spec:
                       type: array
                     description: List of values needed when upgrading to a particular version.
                     type: object
-                required:
-                - downgrades
-                - upgrades
                 type: object
-            required:
-            - changedValues
             type: object
         required:
         - spec
