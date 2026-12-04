@@ -10,8 +10,6 @@ spec:
     vectorAggregatorConfigMapName: vector-aggregator-discovery
   coordinators:
     config:
-      containerdebug:
-        enabled: false
       logging:
         enableVectorAgent: true
         containers:
@@ -32,6 +30,17 @@ Overriding `FILE_LOG_DIRECTORY` with `envOverrides` therefore changes how these 
 The agent only collects files one level below `/stackable/log`, so a sibling directory such as `/stackable/log/trino` relabels the events instead of dropping them, while any deeper or shallower path stops the aggregation.
 A path outside `/stackable/log` also leaves the size-capped log volume.
 
-The `containerdebug` process can be configured or turned off per role and role group, as described in xref:concepts:observability/containerdebug.adoc#configuration[].
+The `containerdebug` process runs by default.
+It can be configured or turned off per role and role group, as described in xref:concepts:observability/containerdebug.adoc#configuration[].
+The following turns it off for all coordinators:
+
+[source,yaml]
+----
+spec:
+  coordinators:
+    config:
+      containerdebug:
+        enabled: false
+----
 
 Further information on how to configure logging, can be found in xref:concepts:logging.adoc[].
