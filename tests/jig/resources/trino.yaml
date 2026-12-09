@@ -35,12 +35,12 @@ spec:
           min: 300m
           max: 600m
         memory:
-          limit: 3Gi
+          limit: 2Gi
     roleGroups:
       # Inherits the role's resources untouched.
       resources-from-role:
         replicas: 1
-      # Overrides both, so the role's 300m/600m/3Gi must not survive here.
+      # Overrides both, so the role's 300m/600m/2Gi must not survive here.
       resources-from-role-group:
         replicas: 1
         config:
@@ -49,9 +49,9 @@ spec:
               min: 400m
               max: 800m
             memory:
-              limit: 4Gi
+              limit: 2560Mi
       # Overrides only cpu, through the Kubernetes-level escape hatch rather than the operator's
-      # `resources`. Memory therefore has to stay at the role's 3Gi: that is the half of this group
+      # `resources`. Memory therefore has to stay at the role's 2Gi: that is the half of this group
       # that is a test rather than a restatement.
       resources-from-pod-overrides:
         podOverrides:

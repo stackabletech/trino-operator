@@ -53,8 +53,8 @@ data:
   # version.
   jvm.config:
     $jig/lines:
-      - "-Xms3276m"
-      - "-Xmx3276m"
+      - "-Xms1638m"
+      - "-Xmx1638m"
       - "-Djava.security.properties=/stackable/rwconfig/security.properties"
       - "-javaagent:/stackable/jmx/jmx_prometheus_javaagent.jar=8081:/stackable/jmx/config.yaml"
       - "-Djavax.net.ssl.trustStore=/stackable/client_tls/truststore.p12"

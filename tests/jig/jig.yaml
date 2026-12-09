@@ -10,6 +10,15 @@ consts:
   hdfs_version: "3.5.0"
   opa_version: "1.20.2"
   keycloak_version: "26.8.1"
+  # Test-sized Trino pods, set on every role except where a case tests the operator's defaults
+  # (`resources`). The operator default is 4Gi and 0.5 to 4 CPUs per pod, which a single-node
+  # cluster cannot fit for six combinations at once. 2Gi gives an 1638m heap: a TPC-H sf1
+  # lineitem-orders join peaks at about 165MiB per query and 1.35GiB per pod, against data far
+  # larger than any case queries. 1Gi gets the worker OOM-killed by that join. The CPU limit stays
+  # within the 5x of the LimitRange in setup.yaml.
+  trino_memory: 2Gi
+  trino_cpu_min: 250m
+  trino_cpu_max: "1"
 
 dimensions:
   # A case that only needs the newest version says so itself: `- trino_version: last`. Keep the list

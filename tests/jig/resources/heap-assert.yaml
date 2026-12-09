@@ -1,7 +1,8 @@
 # The operator derives the JVM heap from the memory limit each rolegroup ended up with: 80% of it,
-# rounded down to whole MiB. 4Gi -> 3276m, 3Gi -> 2457m. So this is the arithmetic half of the case,
-# and the reason the four rolegroups above are worth having: `resources-from-pod-overrides` only
-# overrode cpu, so its heap has to follow the *role's* 3Gi and not the coordinator's 4Gi.
+# rounded down to whole MiB. 4Gi -> 3276m, 2560Mi -> 2048m, 2Gi -> 1638m. So this is the arithmetic
+# half of the case, and the reason the four rolegroups above are worth having:
+# `resources-from-pod-overrides` only overrode cpu, so its heap has to follow the *role's* 2Gi and
+# not the coordinator's 4Gi.
 #
 # `-Xmx` and `-Xms` are both asserted, since a heap that starts small and grows is a different JVM
 # from one that does not. All four ConfigMaps are checked, so a podOverride on cpu that leaks into

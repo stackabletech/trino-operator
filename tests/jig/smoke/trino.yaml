@@ -137,6 +137,12 @@ spec:
         package: trino
   coordinators:
     config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
       logging:
         enableVectorAgent: false
     envOverrides:
@@ -151,6 +157,12 @@ spec:
           GROUP_VAR: group-value # only defined here at group level
   workers:
     config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
       gracefulShutdownTimeout: 5s # Let the test run faster
       logging:
         enableVectorAgent: false

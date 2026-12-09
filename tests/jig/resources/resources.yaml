@@ -14,9 +14,9 @@
 consts:
   rolegroups:
     - {name: coordinator-resources-default,    cpu_min: 500m, cpu_max: "2",   memory: 4Gi, heap: 3276}
-    - {name: worker-resources-from-role,       cpu_min: 300m, cpu_max: 600m,  memory: 3Gi, heap: 2457}
-    - {name: worker-resources-from-role-group, cpu_min: 400m, cpu_max: 800m,  memory: 4Gi, heap: 3276}
-    - {name: worker-resources-from-pod-overrides, cpu_min: 310m, cpu_max: 610m, memory: 3Gi, heap: 2457}
+    - {name: worker-resources-from-role,       cpu_min: 300m, cpu_max: 600m,  memory: 2Gi, heap: 1638}
+    - {name: worker-resources-from-role-group, cpu_min: 400m, cpu_max: 800m,  memory: 2560Mi, heap: 2048}
+    - {name: worker-resources-from-pod-overrides, cpu_min: 310m, cpu_max: 610m, memory: 2Gi, heap: 1638}
 
 dimensions:
   # Newest only: it tests how the operator computes resources, which does not vary by Trino version.

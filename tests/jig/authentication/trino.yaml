@@ -21,6 +21,12 @@ spec:
       - authenticationClass: openldap-other-{{ namespace }}
   coordinators:
     config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
       logging:
         enableVectorAgent: false
     roleGroups:
@@ -28,6 +34,12 @@ spec:
         replicas: 1
   workers:
     config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
       logging:
         enableVectorAgent: false
     roleGroups:

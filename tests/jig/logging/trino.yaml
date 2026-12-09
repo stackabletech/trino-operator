@@ -37,6 +37,13 @@ spec:
     authentication:
       - authenticationClass: trino-logging-auth-{{ namespace }}
   coordinators:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
     roleGroups:
       # Logging configured through the CR.
       automatic-log-config:
@@ -96,6 +103,12 @@ spec:
                   configMap: trino-log-config
   workers:
     config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
       gracefulShutdownTimeout: 5s # Let the test run faster
     roleGroups:
       automatic-log-config:

@@ -27,7 +27,7 @@ spec:
         enableVectorAgent: false
     roleGroups:
       default:
-        replicas: 2
+        replicas: 1
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -36,5 +36,5 @@ metadata:
   labels:
     jig.stackable.tech/assertion: match
 status:
-  readyReplicas: 2
-  replicas: 2
+  readyReplicas: 1
+  replicas: 1
