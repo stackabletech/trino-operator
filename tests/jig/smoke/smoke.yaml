@@ -47,12 +47,6 @@ tasks:
     timeout: 10m
     steps:
       - manifests: ../postgres.yaml
-      - helm:
-          release: postgresql
-          chart: postgresql
-          repo: https://charts.bitnami.com/bitnami
-          version: "12.5.6"
-          values: ../postgres-values.yaml
       - manifests: ../postgres-assert.yaml
 
   - id: install-zookeeper
