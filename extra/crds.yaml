@@ -3743,6 +3743,7 @@ spec:
                       - Progressing
                       - ReconciliationPaused
                       - Stopped
+                      - Synced
                       type: string
                   required:
                   - status
