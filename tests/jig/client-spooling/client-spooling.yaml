@@ -1,0 +1,62 @@
+# The claim: with `clusterConfig.clientProtocol.spooling` set, Trino hands a large result to the
+# client as segments in the S3 location rather than inline, and the client can read them.
+dimensions:
+  # Newest only. The spooling protocol works reliably from Trino 476 on, which every value in
+  # jig.yaml meets, and nothing here tells versions apart.
+  - trino_version: last
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  # Garage is what `smoke` already uses, so the case shares its S3 fixture.
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+
+  - id: install-trino
+    needs: [install-garage]
+    # Trino is slow to start and the image is large.
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+      - manifests: spooling-config-assert.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 tls"
+
+  - id: read-spooled-segment
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: read_spooled_segment.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+
+  # The other side of the segment the client read: Trino wrote it into the spooling location. Shell,
+  # because S3 is not a Kubernetes API. The SigV4 region and key pair are Garage's, from garage.yaml.
+  - id: check-segments
+    needs: [read-spooled-segment]
+    timeout: 2m
+    steps:
+      - check: >-
+          kubectl -n {{ namespace }} exec deploy/garage -c s3-client --
+          curl --fail --silent --show-error
+          --aws-sigv4 "aws:amz:region-1:s3"
+          --user "GK31c0ffee31c0ffee31c0ffee:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+          "http://127.0.0.1:3900/trino?list-type=2&prefix=spooling/"
+          | grep --only-matching '<KeyCount>[1-9][0-9]*</KeyCount>'

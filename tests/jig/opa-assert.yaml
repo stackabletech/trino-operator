@@ -1,0 +1,15 @@
+# What `kubectl rollout status daemonset` waits for. A literal `numberReady: 1` would pass on one node
+# and be wrong on any other cluster.
+#
+# `observedGeneration` is what keeps this from passing at once: a DaemonSet the controller has not
+# seen yet reports 0 desired and 0 ready, which are equal.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: opa-server-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  observedGeneration: {$jig/sameAs: metadata.generation}
+  updatedNumberScheduled: {$jig/sameAs: status.desiredNumberScheduled}
+  numberAvailable: {$jig/sameAs: status.desiredNumberScheduled}

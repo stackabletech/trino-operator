@@ -1,0 +1,111 @@
+# Five AuthenticationClasses, two per provider where a provider can be given twice, so the case
+# shows Trino consulting each of them rather than the first one of its kind.
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  name: oidc-{{ namespace }}
+spec:
+  provider:
+    oidc:
+      hostname: keycloak.{{ namespace }}.svc.cluster.local
+      port: 8443
+      rootPath: /realms/stackable/
+      scopes:
+        - openid
+      principalClaim: preferred_username
+      tls:
+        verification:
+          server:
+            caCert:
+              secretClass: tls
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oidc-secret
+stringData:
+  clientId: trino
+  clientSecret: trino-client-secret
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  name: password-{{ namespace }}
+spec:
+  provider:
+    static:
+      userCredentialsSecret:
+        name: password-file-users
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: password-file-users
+stringData:
+  test_user_1: test_user_1
+  test_user_2: test_user_2
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  name: password-other-{{ namespace }}
+spec:
+  provider:
+    static:
+      userCredentialsSecret:
+        name: password-file-users-other
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: password-file-users-other
+stringData:
+  test_user_1_other: test_user_1_other
+  test_user_2_other: test_user_2_other
+{%- for server in ["openldap", "openldap-other"] %}
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  name: {{ server }}-{{ namespace }}
+spec:
+  provider:
+    ldap:
+      hostname: {{ server }}.{{ namespace }}.svc.cluster.local
+      searchBase: ou=users,dc=example,dc=org
+      bindCredentials:
+        secretClass: ldap-bind-{{ namespace }}
+{%- if dimensions.ldap_use_tls %}
+      port: 1636
+      tls:
+        verification:
+          server:
+            caCert:
+              secretClass: {{ server }}-tls-{{ namespace }}
+{%- else %}
+      port: 1389
+{%- endif %}
+{%- endfor %}
+---
+# Both directories take the same admin bind.
+# Trino mounts it as volume `<name>-bind-credentials`, which has to fit in 63 characters.
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: ldap-bind-{{ namespace }}
+spec:
+  backend:
+    k8sSearch:
+      searchNamespace:
+        pod: {}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trino-ldap-bind-secret
+  labels:
+    secrets.stackable.tech/class: ldap-bind-{{ namespace }}
+stringData:
+  user: cn=admin,dc=example,dc=org
+  password: admin

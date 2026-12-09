@@ -1,0 +1,166 @@
+# Five catalogs, so the coordinator has something to plan against: hive and iceberg over the
+# metastore, tpch for a query that needs no storage at all, and postgresql twice: once through the
+# dedicated connector and once through `generic`, which is the pair that makes the generic connector
+# a test rather than a restatement.
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  name: trino-smoke-auth-{{ namespace }}
+spec:
+  provider:
+    static:
+      userCredentialsSecret:
+        name: trino-users
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trino-users
+type: kubernetes.io/opaque
+stringData:
+  admin: admin
+  alice: alice
+  bob: bob
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: hive
+  labels:
+    trino: trino
+spec:
+  connector:
+    hive:
+      metastore:
+        configMap: hive
+      s3:
+        reference: garage
+      hdfs:
+        configMap: hdfs
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: iceberg
+  labels:
+    trino: trino
+spec:
+  connector:
+    iceberg:
+      catalog:
+        hiveMetastore:
+          configMap: hive # It's fine to reuse the existing HMS for tests. Not recommended for production though, there a dedicated HMS should be used.
+      s3:
+        reference: garage
+      hdfs:
+        configMap: hdfs
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+  labels:
+    trino: trino
+spec:
+  connector:
+    tpch: {}
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: postgresql
+  labels:
+    trino: trino
+spec:
+  connector:
+    postgresql:
+      host: postgresql
+      database: hive
+      credentialsSecretName: my-postgresql-credentials-secret
+---
+# Deliberately kept at v1alpha1: every other TrinoCatalog uses the storage version v1alpha2, so this
+# is the only one that goes through the conversion webhook.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCatalog
+metadata:
+  name: postgresqlgeneric
+  labels:
+    trino: trino
+spec:
+  connector:
+    # Even when we start supporting PostgreSQL natively, please leave this in to test the generic connector
+    generic:
+      connectorName: postgresql
+      properties:
+        connection-url:
+          value: jdbc:postgresql://postgresql:5432/hive
+        connection-user:
+          valueFromSecret:
+            name: my-postgresql-credentials-secret
+            key: username
+        connection-password:
+          valueFromSecret:
+            name: my-postgresql-credentials-secret
+            key: password
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: my-postgresql-credentials-secret
+stringData:
+  username: hive
+  password: hive
+---
+# We need to create the TrinoCluster last, so that the ConfigMaps/Secrets it mounts are already
+# existing to prevent unnecessary Pod restarts.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector:
+      matchLabels:
+        trino: trino
+    authentication:
+      - authenticationClass: trino-smoke-auth-{{ namespace }}
+    authorization:
+      opa:
+        configMapName: opa
+        package: trino
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    envOverrides:
+      COMMON_VAR: role-value # overridden by role group below
+      ROLE_VAR: role-value   # only defined here at role level
+    roleGroups:
+      default:
+        replicas: 1
+        config: {}
+        envOverrides:
+          COMMON_VAR: group-value # overrides role value
+          GROUP_VAR: group-value # only defined here at group level
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+    envOverrides:
+      COMMON_VAR: role-value # overridden by role group below
+      ROLE_VAR: role-value   # only defined here at role level
+    roleGroups:
+      default:
+        replicas: 1
+        config: {}
+        envOverrides:
+          COMMON_VAR: group-value # overrides role value
+          GROUP_VAR: group-value # only defined here at group level

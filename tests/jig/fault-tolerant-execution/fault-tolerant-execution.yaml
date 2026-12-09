@@ -1,0 +1,57 @@
+# The claim: with `clusterConfig.faultTolerantExecution.task`, Trino runs queries under the TASK
+# retry policy and spools the data exchanged between stages to the S3 location.
+dimensions:
+  # Every version.
+  - trino_version
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  # Garage's one bucket, under a prefix of its own.
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+
+  - id: install-trino
+    needs: [install-garage]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 tls"
+
+  - id: check-fte
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: check_fte.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-fte-coordinator"]
+
+  # The other side of the exchange: the workers wrote it to the S3 location. Trino deletes a query's
+  # exchange files once it finishes, so the bucket is empty again by now, and the evidence is nginx's
+  # access log in front of Garage. Nothing else in the case writes under `exchange/`.
+  - id: check-exchange
+    needs: [check-fte]
+    timeout: 2m
+    steps:
+      - check:
+          log: deploy/garage
+          container: nginx
+          contains: [{$jig/regex: '.*"PUT /trino/exchange/[^ ]* HTTP/1.1" 200 .*'}]

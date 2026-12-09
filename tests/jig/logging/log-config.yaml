@@ -1,0 +1,34 @@
+# The log configuration the `custom-log-config` rolegroups point at, instead of letting the
+# operator generate one from the CR.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-log-config
+data:
+  log.properties: |
+    io.trino=info
+    io.trino.server=debug
+---
+# The operator reads the aggregator address from here, named by
+# `clusterConfig.vectorAggregatorConfigMapName`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-vector-aggregator-discovery
+data:
+  ADDRESS: http://trino-vector-aggregator:6123
+---
+# Deliberately malformed events, mounted into one pod's vector container so the agent tails
+# them. They are what makes the `filteredInvalidEvents` counter a claim: the check asserts it
+# stayed at zero, which is only meaningful because invalid events were fed in.
+#
+# `$jig/fromFile` keeps the file lintable as the thing it is. Hand-escaping 1-2KB of malformed
+# events into `data:` would lose that, which is what forces the alternative of building the
+# ConfigMap with `kubectl create configmap` from a shell step.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prepared-logs
+data:
+  prepared-logs.airlift.json:
+    $jig/fromFile: prepared-logs.airlift.json

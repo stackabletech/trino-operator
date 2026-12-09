@@ -1,0 +1,77 @@
+#
+# A pod with a Trino client in it, kept alive by `sleep infinity`, so the query checks run from
+# inside the cluster. They have to: the coordinator is only reachable on a Service, and the checks
+# authenticate and speak TLS to it.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: integration-tests-sa
+{%- if facts.cluster.openshift %}
+---
+# Only on OpenShift, where the helper needs the privileged SCC. Off OpenShift a Role would grant
+# nothing to a ServiceAccount that needs nothing.
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-integration-tests-scc
+rules:
+  - apiGroups: ["security.openshift.io"]
+    resources: ["securitycontextconstraints"]
+    resourceNames: ["privileged"]
+    verbs: ["use"]
+---
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-integration-tests-scc
+subjects:
+  - kind: ServiceAccount
+    name: integration-tests-sa
+roleRef:
+  kind: Role
+  name: use-integration-tests-scc
+  apiGroup: rbac.authorization.k8s.io
+{%- endif %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-test-helper
+  labels:
+    app: trino-test-helper
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trino-test-helper
+  serviceName: trino-test-helper
+  template:
+    metadata:
+      labels:
+        app: trino-test-helper
+    spec:
+      serviceAccountName: integration-tests-sa
+      containers:
+        - name: trino-test-helper
+          image: {{ consts.testing_tools_image }}
+          command: ["sleep", "infinity"]
+          # 256Mi, because decoding one spooled result segment of about 44,000 rows peaks at about
+          # 85Mi.
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-test-helper
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

@@ -1,0 +1,30 @@
+# The StatefulSet claims are identical to stopped-assert.yaml, and that is the point rather than an
+# oversight: the CR now says `stopped: false`, so "still zero" is what tells a paused operator from
+# one that ignored the pause. The condition at the end is only the operator's own claim.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  replicas: 0
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  conditions[type=ReconciliationPaused]:
+    status: "True"

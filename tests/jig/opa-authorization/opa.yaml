@@ -1,0 +1,65 @@
+# OPA with two bundles: the Trino rules the Stackable Data Platform ships, and the policies those
+# rules read, which are what this case tests.
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: opa-tls-{{ namespace }}
+spec:
+  backend:
+    autoTls:
+      ca:
+        autoGenerate: true
+        secret:
+          name: opa-tls-ca
+          namespace: "{{ namespace }}"
+---
+apiVersion: opa.stackable.tech/v1alpha1
+kind: OpaCluster
+metadata:
+  name: opa
+spec:
+  image:
+    productVersion: "{{ consts.opa_version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    tls:
+      serverSecretClass: opa-tls-{{ namespace }}
+  servers:
+    config:
+      logging:
+        enableVectorAgent: false
+        containers:
+          opa:
+            loggers:
+              decision:
+                level: INFO
+    roleGroups:
+      default: {}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-opa-rules
+  labels:
+    opa.stackable.tech/bundle: "true"
+data:
+  actual_permissions.rego:
+    $jig/fromFile: trino_rules/actual_permissions.rego
+  policies.rego:
+    $jig/fromFile: trino_rules/policies.rego
+  requested_permissions.rego:
+    $jig/fromFile: trino_rules/requested_permissions.rego
+  util.rego:
+    $jig/fromFile: trino_rules/util.rego
+  verification.rego:
+    $jig/fromFile: trino_rules/verification.rego
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-opa-policies
+  labels:
+    opa.stackable.tech/bundle: "true"
+data:
+  trino_policies.rego:
+    $jig/fromFile: trino_policies.rego

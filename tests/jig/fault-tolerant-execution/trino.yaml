@@ -1,0 +1,68 @@
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino-fte
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector:
+      matchLabels:
+        trino: trino-fte
+    faultTolerantExecution:
+      task:
+        exchangeManager:
+          s3:
+            baseDirectories:
+              - s3://trino/exchange/
+            connection:
+              reference: garage
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 2
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+  labels:
+    trino: trino-fte
+spec:
+  connector:
+    tpch: {}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-fte-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-fte-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 2
+  replicas: 2

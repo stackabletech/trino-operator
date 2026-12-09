@@ -1,0 +1,100 @@
+# Convention: snake_case for all keys, so Tera dot notation works (`dimensions.trino_version`).
+# Fixture versions the tests do not distinguish. Consts rather than dimensions on purpose: a
+# dimension is something the run *varies*, and nothing in any case tells one ZooKeeper patch release
+# from another. A second ZooKeeper version would double the cost of `smoke`, its most expensive
+# case, for an axis whose only assertion is that the ZooKeeper pod became ready. That is
+# zookeeper-operator's test to run, not Trino's.
+consts:
+  testing_tools_image: oci.stackable.tech/sdp/testing-tools/trino:0.3.0-stackable0.0.0-dev
+  zookeeper_version: "3.9.6"
+  hdfs_version: "3.5.0"
+  opa_version: "1.20.2"
+  keycloak_version: "26.8.1"
+
+dimensions:
+  # A case that only needs the newest version says so itself: `- trino_version: last`. Keep the list
+  # in version order: `last` is positional, not semver.
+  trino_version:
+    type: image
+    values: ["477", "481", "483"]
+    default: "483"
+
+  # How a client reaches the coordinator. One dimension rather than a TLS flag and an authentication
+  # flag, because authentication does nothing without TLS: the CR only gains its `authentication:`
+  # block with TLS, and so does the check script's config. Authentication without TLS would be the
+  # same test as neither, so three values cover what two flags do, in six combinations instead of
+  # eight.
+  # Dimension pairs that do not collapse like this one would want `exclude:` constraints, which jig
+  # does not have.
+  client_security:
+    values: ["none", "tls", "tls_auth"]
+    default: "none"
+
+  # Coordinator-to-worker TLS, which is genuinely independent of how clients connect.
+  use_internal_tls:
+    type: bool
+
+  # Kept as a dimension where the fixture versions above are not, because Hive is in the data path:
+  # Trino reaches its tables through the metastore, so both values exercise a protocol Trino speaks.
+  # The distinguishing assertion is the query at the end of `smoke`, not a readiness check.
+  hive_version:
+    type: image
+    values: ["3.1.3", "4.2.1"]
+    default: "4.2.1"
+
+  # Whether Trino reaches the LDAP servers over LDAPS, verified against each server's CA.
+  ldap_use_tls:
+    type: bool
+
+  # Whether Trino and Hive reach S3 over TLS, verified against the `tls` CA.
+  s3_use_tls:
+    type: bool
+
+  # Whether the coordinator reaches the OpenLineage receiver over TLS, verified against its CA.
+  openlineage_use_tls:
+    type: bool
+
+  # Whether the coordinator sends the receiver a bearer token.
+  openlineage_use_auth:
+    type: bool
+
+# No `dev` preset and no `default_preset`: `dev` existed only to pin `openshift: "false"` so a local
+# run would not expand over a dimension that is really a property of the cluster. jig detects that
+# now, so a plain `jig run` needs no preset at all.
+
+presets:
+  nightly:
+    # The nightly run uses TLS without authentication, which is `tls`.
+    set:
+      trino_version: last
+      hive_version: last
+      client_security: tls
+      use_internal_tls: "true"
+      ldap_use_tls: "true"
+      s3_use_tls: "true"
+      openlineage_use_tls: "true"
+      openlineage_use_auth: "true"
+  # One case, everything pinned to last.
+  smoke_latest:
+    cases:
+      - smoke
+    others: last
+
+# Put on the generated namespace before any task runs. jig applies what is declared here and decides
+# nothing, so a case needing `baseline` changes this line.
+namespace:
+  labels:
+    - name: pod-security.kubernetes.io/enforce
+      value: privileged
+      if: facts.cluster.openshift
+
+# As tests/release.yaml. `jig run` installs those the cluster lacks.
+operators:
+  commons: 0.0.0-dev
+  secret: 0.0.0-dev
+  listener: 0.0.0-dev
+  zookeeper: 0.0.0-dev
+  hdfs: 0.0.0-dev
+  hive: 0.0.0-dev
+  opa: 0.0.0-dev
+  trino: 0.0.0-dev

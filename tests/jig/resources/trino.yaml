@@ -1,0 +1,94 @@
+---
+# Four rolegroups, one per way of arriving at a resource setting. That is the whole case: the
+# coordinator takes the operator's defaults, and the three worker groups take the role's config, a
+# rolegroup override of it, and a podOverride on top of it.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    # No catalogs: this case is about how resources are computed, so Trino needs nothing to connect
+    # to in order to stand up.
+    catalogLabelSelector: {}
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      # Declares no resources at all, so everything asserted for it is the operator's default.
+      resources-default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+      resources:
+        cpu:
+          min: 300m
+          max: 600m
+        memory:
+          limit: 3Gi
+    roleGroups:
+      # Inherits the role's resources untouched.
+      resources-from-role:
+        replicas: 1
+      # Overrides both, so the role's 300m/600m/3Gi must not survive here.
+      resources-from-role-group:
+        replicas: 1
+        config:
+          resources:
+            cpu:
+              min: 400m
+              max: 800m
+            memory:
+              limit: 4Gi
+      # Overrides only cpu, through the Kubernetes-level escape hatch rather than the operator's
+      # `resources`. Memory therefore has to stay at the role's 3Gi: that is the half of this group
+      # that is a test rather than a restatement.
+      resources-from-pod-overrides:
+        podOverrides:
+          spec:
+            containers:
+              - name: trino
+                resources:
+                  requests:
+                    cpu: 310m
+                  limits:
+                    cpu: 610m
+{% for row in consts.rolegroups %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-{{ row.name }}
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+      containers:
+        - name: trino
+          # `$jig/exact` on both maps: the claim is what the operator computed, and a *fourth*
+          # request appearing (ephemeral-storage, say) is a change worth noticing here even though
+          # it would be noise anywhere else.
+          resources:
+            requests:
+              $jig/exact: true
+              cpu: {{ row.cpu_min }}
+              memory: {{ row.memory }}
+            limits:
+              $jig/exact: true
+              cpu: "{{ row.cpu_max }}"
+              memory: {{ row.memory }}
+status:
+  readyReplicas: 1
+  replicas: 1
+{% endfor %}

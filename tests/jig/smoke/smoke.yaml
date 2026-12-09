@@ -1,0 +1,231 @@
+# The big one: six fixtures stand up before Trino does, and the claim is that Trino can plan and
+# execute a query that reaches all the way through them: OPA for authorization, Hive for metadata,
+# HDFS and Garage for storage.
+#
+# Fixture versions are consts rather than dimensions, except Hive, because Hive is in the data path.
+# See jig.yaml.
+#
+# One TrinoCatalog stays at `v1alpha1` on purpose, so the conversion webhook is exercised too.
+dimensions:
+  - trino_version
+  - hive_version
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  # Everything below hangs off `setup`, and the fixtures that do not depend on each other are
+  # independent tasks so the DAG says so. jig runs tasks one after another, not in parallel, so the
+  # dependencies are documentation rather than a speedup.
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+      # Legitimately imperative: a 451KB CSV has to reach a bucket, and neither half of that is a
+      # Kubernetes object. Shell rather than `program:`, because the pod belongs to a Deployment
+      # and has no fixed name, and because `program:` cannot ship a data file alongside it.
+      #
+      # `check-s3.py` later builds a Hive table over `s3a://trino/taxi-data/` and asserts it reads
+      # 5000 rows, so this fixture is what makes the storage half of the case a test rather than a
+      # readiness check. The SigV4 region has to match `s3_region` in garage.yaml.
+      - run: >
+          POD=$(kubectl -n {{ namespace }} get pod -l app=garage
+          -o jsonpath='{.items[0].metadata.name}') &&
+          kubectl cp -n {{ namespace }} -c s3-client yellow_tripdata_2021-07.csv $POD:/tmp &&
+          kubectl -n {{ namespace }} exec $POD -c s3-client --
+          curl --fail --silent --show-error
+          --aws-sigv4 "aws:amz:region-1:s3"
+          --user "GK31c0ffee31c0ffee31c0ffee:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+          --upload-file /tmp/yellow_tripdata_2021-07.csv
+          http://127.0.0.1:3900/trino/taxi-data/yellow_tripdata_2021-07.csv
+
+  - id: install-postgres
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../postgres.yaml
+      - helm:
+          release: postgresql
+          chart: postgresql
+          repo: https://charts.bitnami.com/bitnami
+          version: "12.5.6"
+          values: ../postgres-values.yaml
+      - manifests: ../postgres-assert.yaml
+
+  - id: install-zookeeper
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: zookeeper.yaml
+
+  - id: install-hdfs
+    needs: [install-zookeeper]
+    timeout: 15m
+    steps:
+      - manifests: hdfs.yaml
+
+  - id: install-opa
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: opa.yaml
+      - manifests: ../opa-assert.yaml
+
+  - id: install-hive
+    needs: [install-hdfs, install-postgres, install-garage]
+    timeout: 15m
+    steps:
+      - manifests: hive.yaml
+
+  - id: install-trino
+    needs: [install-hive, install-opa]
+    # Trino is slow to start and the image is large.
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+      # Seventeen documents in one file rather than seventeen steps, so a mistake in one does not
+      # hide the other sixteen: jig evaluates them all and names every failure.
+      - manifests: trino-assert.yaml
+      # The generated config, asserted separately from the object shapes above because it answers a
+      # different question: those say the objects exist and are wired up, this says what the
+      # operator decided to put in them.
+      - manifests: config-assert.yaml
+
+  - id: test-helper
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  # The checks: three scripts, the metrics of both roles, and the coordinator refusing bad
+  # credentials. `program:` copies each script into the pod and runs it.
+  #
+  # One task rather than one per check, because they share a deadline and a pod and the interesting
+  # failure is "which of these broke", which the step lines already say.
+  #
+  # The scripts are polled: a worker registers with the coordinator about twelve seconds after its
+  # pod is ready, and a query before that fails for want of a worker. Each script drops and recreates
+  # what it builds, so a retry starts clean.
+  - id: check-trino
+    needs: [test-helper]
+    timeout: 15m
+    steps:
+      # Two workers are asserted after the scale below; here the cluster still has one.
+      - check:
+          program: check-active-workers.py
+          pod: trino-test-helper-0
+          args: ["-u", "admin", "-p", "admin", "-c", "trino-coordinator", "-w", "1"]
+      - check:
+          program: check-opa.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+      # The end-to-end one: builds a Hive table over the taxi data in Garage, asserts 5000 rows, then
+      # copies it to S3, HDFS and Iceberg. Every fixture in this case exists for this step.
+      - check:
+          program: check-s3.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator", "-b", "trino"]
+      # Each role's JMX exporter answers, and its native endpoint has Trino's metrics, of which
+      # `NodeInfo_StartTime` is an arbitrary one.
+      - check:
+          http: http://trino-coordinator-default-metrics:8081/metrics
+          pod: trino-test-helper-0
+          response: {status: 200}
+      - check:
+          http: https://trino-coordinator-default-metrics:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          basic: {user: admin, password: admin}
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+      - check:
+          http: http://trino-worker-default-metrics:8081/metrics
+          pod: trino-test-helper-0
+          response: {status: 200}
+      - check:
+          http: https://trino-worker-default-metrics:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+      # The coordinator authenticates clients: a query without credentials and one with a wrong
+      # password are both answered 401, each beside the same query as admin, which gets through.
+      - check:
+          http: https://trino-coordinator:8443/v1/statement
+          pod: trino-test-helper-0
+          method: POST
+          insecure: true
+          headers: {x-trino-user: admin}
+          body: SELECT 1
+          response: {status: 401}
+        control:
+          basic: {user: admin, password: admin}
+          response: {status: 200}
+      - check:
+          http: https://trino-coordinator:8443/v1/statement
+          pod: trino-test-helper-0
+          method: POST
+          insecure: true
+          headers: {x-trino-user: admin}
+          basic: {user: admin, password: wrong}
+          body: SELECT 1
+          response: {status: 401}
+        control:
+          basic: {user: admin, password: admin}
+          response: {status: 200}
+
+  - id: scale-workers
+    needs: [check-trino]
+    timeout: 10m
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            workers:
+              roleGroups:
+                default:
+                  replicas: 2
+      - manifests: scaled-assert.yaml
+      # The claim the StatefulSet assertion cannot make: a second worker pod being ready is not the
+      # same as Trino having registered it. The gap was measured at twelve seconds on ZooKeeper, so
+      # this is the assertion that would catch a regression inside that window.
+      - check:
+          program: check-active-workers.py
+          pod: trino-test-helper-0
+          args: ["-u", "admin", "-p", "admin", "-c", "trino-coordinator", "-w", "2"]
+      # The cluster still authorizes and runs the end-to-end queries with two workers, and the new
+      # worker serves its metrics.
+      - check:
+          program: check-opa.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+      - check:
+          program: check-s3.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator", "-b", "trino"]
+      - check:
+          http: https://trino-worker-default-1.trino-worker-default-headless:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+
+  - id: check-containerdebug
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      # Legitimately imperative: it reads a file out of a running container and asks whether it
+      # parses. Polled, because containerdebug writes the file a few seconds after the container
+      # starts, which can be after the readiness install-trino waited for.
+      - check: >
+          kubectl exec -n {{ namespace }} --container trino trino-coordinator-default-0
+          -- cat /stackable/log/containerdebug-state.json | jq --exit-status '"valid JSON"'
+      - check: >
+          kubectl exec -n {{ namespace }} --container trino trino-worker-default-0
+          -- cat /stackable/log/containerdebug-state.json | jq --exit-status '"valid JSON"'

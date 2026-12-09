@@ -1,0 +1,100 @@
+{%- if dimensions.openlineage_use_auth %}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openlineage-token
+stringData:
+  # The operator hands this to the HTTP transport as its API key, which it sends as a bearer token.
+  apiKey: openlineage-test-token
+{%- endif %}
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector:
+      matchLabels:
+        trino: trino
+    lineage:
+      connection:
+        inline:
+          http:
+            # The FQDN, because it is the only name the receiver's certificate carries.
+            host: openlineage-receiver.{{ namespace }}.svc.cluster.local
+            port: 5000
+{%- if dimensions.openlineage_use_tls %}
+            tls:
+              verification:
+                server:
+                  caCert:
+                    secretClass: openlineage-tls-{{ namespace }}
+{%- endif %}
+{%- if dimensions.openlineage_use_auth %}
+            credentialsSecretName: openlineage-token
+{%- endif %}
+      jobNameFormat: trino-$QUERY_ID
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+  labels:
+    trino: trino
+spec:
+  connector:
+    tpch: {}
+---
+# A table to write to: the listener emits for data-modifying queries only.
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: blackhole
+  labels:
+    trino: trino
+spec:
+  connector:
+    blackHole: {}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

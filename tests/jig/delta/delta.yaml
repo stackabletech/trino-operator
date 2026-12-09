@@ -1,0 +1,72 @@
+# The claim: a `deltaLake` TrinoCatalog backed by the Hive metastore and S3 can adopt an existing
+# Delta Lake table, read it, and delete rows from it, over S3 with and without TLS.
+dimensions:
+  # Every version. The Stackable images carry the fix for trinodb/trino#28885, so no version needs
+  # `parquet.use-column-index=false`.
+  - trino_version
+  # Newest only.
+  - hive_version: last
+  - s3_use_tls
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+      - manifests: s3.yaml
+
+  # Garage, with the `tls` SecretClass's certificate, serves S3 with and without TLS.
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+      # Legitimately imperative: a Delta Lake table is files in a bucket, and neither half of that
+      # is a Kubernetes object.
+      - run: ./upload_delta_table.sh {{ namespace }}
+
+  - id: install-postgres
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../postgres.yaml
+      - helm:
+          release: postgresql
+          chart: postgresql
+          repo: https://charts.bitnami.com/bitnami
+          version: "12.5.6"
+          values: ../postgres-values.yaml
+      - manifests: ../postgres-assert.yaml
+
+  - id: install-hive
+    needs: [install-postgres, install-garage]
+    timeout: 15m
+    steps:
+      - manifests: hive.yaml
+
+  - id: install-trino
+    needs: [install-hive]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls_auth"
+
+  - id: check-delta
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: check_delta.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]

@@ -1,0 +1,77 @@
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  # Suffixed: AuthenticationClass is cluster-scoped, so a fixed name is shared between
+  # combinations running concurrently.
+  name: trino-listener-auth-{{ namespace }}
+spec:
+  provider:
+    static:
+      userCredentialsSecret:
+        name: test-users
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: test-users
+stringData:
+  admin: admin
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    # Authentication is what puts the coordinator on 8443: the operator defaults
+    # `tls.serverSecretClass` when it is not set, so this case runs the *default* security posture
+    # rather than the explicit one `tls` exercises.
+    authentication:
+      - authenticationClass: trino-listener-auth-{{ namespace }}
+    catalogLabelSelector: {}
+  coordinators:
+    roleConfig:
+      # The whole case: ask for an externally reachable coordinator and see what appears.
+      listenerClass: external-unstable
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

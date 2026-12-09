@@ -1,0 +1,62 @@
+# The claim: with `clusterConfig.lineage` set, the coordinator, and only the coordinator, loads the
+# OpenLineage event listener, and a data-modifying query reaches the receiver as a COMPLETE run
+# event, over TLS verified against the receiver's CA and with the bearer token where the dimensions
+# ask for them.
+dimensions:
+  # Newest only.
+  - trino_version: last
+  # What tells these apart is `check-lineage`: with TLS, a coordinator that does not trust the
+  # receiver's CA delivers nothing, and with auth, nginx keeps no body without the token.
+  - openlineage_use_tls
+  - openlineage_use_auth
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  - id: install-receiver
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: receiver.yaml
+
+  - id: install-trino
+    needs: [install-receiver]
+    # Trino is slow to start and the image is large.
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+      - manifests: config-assert.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"
+
+  - id: emit-lineage
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: emit_lineage.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+
+  # Shell, because jig cannot assert on a file inside a container, and the request bodies nginx kept
+  # are the only record of what the coordinator sent.
+  - id: check-lineage
+    needs: [emit-lineage]
+    timeout: 3m
+    steps:
+      - check:
+          program: check_lineage.sh
+          pod: openlineage-receiver-0

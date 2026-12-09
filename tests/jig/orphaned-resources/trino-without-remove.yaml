@@ -1,0 +1,147 @@
+# The same TrinoCluster with the `remove` rolegroups gone from both roles.
+#
+# jig applies desired state, so the removal *is* this document not mentioning them: server-side
+# apply prunes fields jig previously owned and no longer declares.
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector: {}
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+#
+# Everything the operator built for the removed rolegroups has to go. The rolegroup Services are
+# `-headless` and `-metrics`: visible on the surviving `default` rolegroup, which has both and no
+# plain-named Service. An absent assertion for a name that never exists passes however broken the
+# operator is, so each object is asserted under the name actually created.
+#
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-remove
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: trino-coordinator-remove-0
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-remove-headless
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-remove-metrics
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-remove
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-remove-catalog
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-remove
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: trino-worker-remove-0
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-remove-headless
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-remove-metrics
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-worker-remove
+  labels:
+    jig.stackable.tech/assertion: absent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-worker-remove-catalog
+  labels:
+    jig.stackable.tech/assertion: absent
+#
+# Also checked: the other rolegroup has to survive. "Ten objects are gone" passes just as well if
+# the operator tore down the whole cluster.
+#
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

@@ -1,0 +1,59 @@
+# The claim: Trino serves what the CR asked it to serve and refuses untrusted and unauthenticated
+# clients. Three client modes (plaintext, TLS, TLS with authentication) crossed with
+# coordinator-to-worker TLS.
+#
+# Six combinations. Authentication and TLS are one dimension, `client_security`, because
+# authentication does nothing without TLS. See the comment in jig.yaml.
+dimensions:
+  # Newest only: this is about the operator's TLS wiring, which does not vary by Trino version.
+  - trino_version: last
+  - client_security
+  - use_internal_tls
+
+tasks:
+
+  - id: install-trino
+    # Trino is slow to start and the image is large.
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  # Internal TLS is coordinator-to-worker, so nothing a client does can observe it. The rendered
+  # config shows the internal keystore is wired, and the workers registering shows the handshake
+  # succeeds.
+  - id: check-internal-tls
+    needs: [install-trino]
+    if: dimensions.use_internal_tls
+    timeout: 5m
+    steps:
+      - manifests: internal-tls-assert.yaml
+      # The behavioural half. A worker that cannot complete the internal TLS handshake comes up
+      # ready and never registers, which no assertion on the objects can see.
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 {{ dimensions.client_security }}"
+
+  - id: test-helper
+    needs: [install-trino]
+    timeout: 10m
+    steps:
+      - manifests: test-helper.yaml
+
+  - id: check-tls
+    needs: [test-helper]
+    timeout: 5m
+    steps:
+      # The cert goes in unconditionally, whatever the mode. It is 2KB, the
+      # plaintext combinations simply never open it, and a conditional here would have to be
+      # indented inside this block scalar to survive YAML parsing: the scenario file is parsed
+      # before anything templates it.
+      # The cert stays a `kubectl cp`: it is a data file the program opens at a path it hardcodes,
+      # and shipping extra files alongside a program is deliberately not part of `program:` until a
+      # second case wants it.
+      - run: >
+          kubectl cp -n {{ namespace }} untrusted-cert.crt
+          trino-test-helper-0:/stackable/untrusted-cert.crt
+      # `run:`, not `check:`. install-trino already asserted readyReplicas and the helper is up, so
+      # there is nothing left to converge on: a refused connection is the answer, not a not-yet.
+      - run:
+          program: check_tls.py
+          pod: trino-test-helper-0
+          args: ["-n", "{{ namespace }}", "-m", "{{ dimensions.client_security }}"]

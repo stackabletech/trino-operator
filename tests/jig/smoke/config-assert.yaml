@@ -1,0 +1,92 @@
+# What the operator decided to put into the rolegroup and catalog ConfigMaps, where no other check
+# would notice a wrong value. Everything else in these files is proven by the queries in
+# `check-trino`: a wrong discovery port, keystore, catalog connection or password file breaks them.
+#
+# Kept here, because the queries still pass without them:
+# - Client authentication on the coordinator. A client that sends a password also gets in when the
+#   coordinator asks for none.
+# - TLS and the shared secret between coordinator and workers, and discovery over HTTPS.
+# - `node-scheduler.include-coordinator=false`, without which the coordinator runs query tasks too.
+# - `query.max-execution-time=5s`. It is declared nowhere: the operator derives it from the workers'
+#   `gracefulShutdownTimeout: 5s`, as the minimum across worker rolegroups, so the coordinator turns
+#   away a query that would outlive a worker's shutdown window.
+# - The workers' `shutdown.grace-period=30s`, an operator constant that is deliberately unrelated to
+#   `gracefulShutdownTimeout`. Asserting it catches someone "fixing" the apparent inconsistency.
+# - The OPA policy URIs. The smoke policy defines no row filters and an empty column-mask list, so
+#   the queries pass the same with those two URIs wrong.
+# - The heap the operator computed, and the JVM options that load security.properties, the JMX
+#   exporter and the client truststore.
+# - The DNS cache TTLs.
+# - Credentials in the catalog files only as `${ENV:...}` placeholders: a literal secret written
+#   into a ConfigMap passes every query.
+{%- for role in ["coordinator", "worker"] %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  access-control.properties:
+    $jig/lines:
+      - access-control.name=opa
+      - opa.policy.batch-column-masking-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/batchColumnMasks
+      - opa.policy.batched-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/batch
+      - opa.policy.row-filters-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/rowFilters
+      - opa.policy.uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/allow
+  config.properties:
+    $jig/lines:
+      - discovery.uri=https\://trino-coordinator-default-0.trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local\:8443
+      - internal-communication.https.keystore.path=/stackable/internal_tls/keystore.p12
+      - internal-communication.https.truststore.path=/stackable/internal_tls/truststore.p12
+      - internal-communication.shared-secret=${ENV\:INTERNAL_SECRET}
+{%- if role == "coordinator" %}
+      - http-server.authentication.type=PASSWORD
+      - node-scheduler.include-coordinator=false
+      - query.max-execution-time=5s
+{%- else %}
+      - shutdown.grace-period=30s
+{%- endif %}
+  # The rest of jvm.config is Trino's own recommended tuning, which differs between versions and is
+  # not the operator's claim. `--add-modules` is version-dependent behaviour, so it is asserted per
+  # version.
+  jvm.config:
+    $jig/lines:
+      - "-Xms3276m"
+      - "-Xmx3276m"
+      - "-Djava.security.properties=/stackable/rwconfig/security.properties"
+      - "-javaagent:/stackable/jmx/jmx_prometheus_javaagent.jar=8081:/stackable/jmx/config.yaml"
+      - "-Djavax.net.ssl.trustStore=/stackable/client_tls/truststore.p12"
+{%- if dimensions.trino_version.version != "477" %}
+      - "--add-modules=jdk.incubator.vector"
+{%- endif %}
+  security.properties:
+    $jig/lines:
+      - networkaddress.cache.negative.ttl=0
+      - networkaddress.cache.ttl=30
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-{{ role }}-default-catalog
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  hive.properties:
+    $jig/lines:
+      - s3.aws-access-key=${ENV\:CATALOG_HIVE_S3_AWS_ACCESS_KEY}
+      - s3.aws-secret-key=${ENV\:CATALOG_HIVE_S3_AWS_SECRET_KEY}
+  iceberg.properties:
+    $jig/lines:
+      - s3.aws-access-key=${ENV\:CATALOG_ICEBERG_S3_AWS_ACCESS_KEY}
+      - s3.aws-secret-key=${ENV\:CATALOG_ICEBERG_S3_AWS_SECRET_KEY}
+  postgresql.properties:
+    $jig/lines:
+      - connection-password=${ENV\:POSTGRESQL_POSTGRESQL_DATABASE_PASSWORD}
+      - connection-user=${ENV\:POSTGRESQL_POSTGRESQL_DATABASE_USERNAME}
+  postgresqlgeneric.properties:
+    $jig/lines:
+      - connection-password=${ENV\:CATALOG_POSTGRESQLGENERIC_CONNECTION_PASSWORD}
+      - connection-user=${ENV\:CATALOG_POSTGRESQLGENERIC_CONNECTION_USER}
+{%- endfor %}

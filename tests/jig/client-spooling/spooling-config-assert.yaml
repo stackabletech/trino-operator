@@ -1,0 +1,57 @@
+# What the operator renders from `clientProtocol.spooling`. The query and the bucket listing alone
+# would not show where the configuration went wrong.
+#
+# Coordinator and workers have to agree on the spooling location and on the key that signs segment
+# URIs, because workers write segments the coordinator hands out. So both rolegroups get the same
+# file and both read the key from the same Secret.
+{%- for role in ["coordinator", "worker"] %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  config.properties:
+    $jig/lines:
+      - protocol.spooling.enabled=true
+      - protocol.spooling.shared-secret-key=${ENV\:SPOOLING_SECRET}
+  spooling-manager.properties: |
+    fs.location=s3\://trino/spooling/
+    fs.s3.enabled=true
+    s3.aws-access-key=${file\:UTF-8\:/stackable/secrets/s3-{{ namespace }}/accessKey}
+    s3.aws-secret-key=${file\:UTF-8\:/stackable/secrets/s3-{{ namespace }}/secretKey}
+    s3.endpoint=https\://garage.{{ namespace }}.svc.cluster.local\:9000/
+    s3.path-style-access=true
+    s3.region=region-1
+    spooling-manager.name=filesystem
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+      containers:
+        - name: trino
+          env:
+            - name: SPOOLING_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: SPOOLING_SECRET
+                  name: trino-spooling-secret
+{%- endfor %}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: trino-spooling-secret
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  SPOOLING_SECRET:
+    $jig/notEmpty: true

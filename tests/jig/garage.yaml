@@ -1,0 +1,207 @@
+# The S3 store: a single-node Garage, with nginx in front of it for TLS because Garage terminates
+# none, and a curl sidecar for the S3 requests a case makes itself.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: garage
+data:
+  # https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/
+  garage.toml: |
+    metadata_dir = "/var/lib/garage/meta"
+    data_dir = "/var/lib/garage/data"
+    db_engine = "lmdb"
+
+    # Single node, no redundancy. Test data is disposable (emptyDir).
+    replication_factor = 1
+
+    # Throwaway value, this cluster is never joined by another node.
+    rpc_secret = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+    rpc_bind_addr = "[::]:3901"
+    rpc_public_addr = "127.0.0.1:3901"
+
+    [s3_api]
+    # Garage rejects a request signed for any other region, so this has to match the S3Connection
+    # in setup.yaml and the SigV4 signatures in smoke.yaml and client-spooling.yaml.
+    s3_region = "region-1"
+    api_bind_addr = "[::]:3900"
+
+    [admin]
+    api_bind_addr = "[::]:3903"
+  # Mounted over /etc/nginx/nginx.conf, hence the whole file.
+  nginx.conf: |
+    # OpenShift runs the container as an arbitrary UID, which may not write to /run. This file
+    # replaces the one in the image, so the pid file location has to be set here.
+    pid /tmp/nginx.pid;
+
+    events {}
+    http {
+      server {
+        listen 9000 ssl;
+        ssl_certificate /stackable/tls/tls.crt;
+        ssl_certificate_key /stackable/tls/tls.key;
+
+        # Don't buffer or size-limit object uploads.
+        client_max_body_size 0;
+
+        location / {
+          proxy_pass http://127.0.0.1:3900;
+          # Must be the original Host, it is part of the SigV4 signature.
+          proxy_set_header Host $http_host;
+          proxy_http_version 1.1;
+          proxy_buffering off;
+          proxy_request_buffering off;
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: garage
+spec:
+  selector:
+    app: garage
+  ports:
+    - name: https
+      port: 9000
+      targetPort: https
+    # Garage itself, for a case that reaches S3 without TLS.
+    - name: http
+      port: 3900
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garage
+  labels:
+    app: garage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: garage
+  template:
+    metadata:
+      labels:
+        app: garage
+    spec:
+      containers:
+        - name: garage
+          image: oci.stackable.tech/stackable/dxflrs/garage:v2.4.1
+          imagePullPolicy: IfNotPresent
+          # The image has no entrypoint. `--single-node` creates the cluster layout, and
+          # `--default-bucket` the bucket and access key from the GARAGE_DEFAULT_* variables.
+          command:
+            - /garage
+            - server
+            - --single-node
+            - --default-bucket
+          env:
+            - name: GARAGE_DEFAULT_BUCKET
+              value: trino
+            # Garage requires the GK<24 hex> key id format and a 64 hex char secret. The same pair
+            # is in the `garage-credentials` Secret in setup.yaml.
+            - name: GARAGE_DEFAULT_ACCESS_KEY
+              value: GK31c0ffee31c0ffee31c0ffee
+            - name: GARAGE_DEFAULT_SECRET_KEY
+              value: deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+          ports:
+            - name: s3
+              containerPort: 3900
+            - name: rpc
+              containerPort: 3901
+            - name: admin
+              containerPort: 3903
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: admin
+          volumeMounts:
+            - name: config
+              mountPath: /etc/garage.toml
+              subPath: garage.toml
+            - name: data
+              mountPath: /var/lib/garage
+          # The LimitRange in setup.yaml requires requests and limits on every container, memory
+          # limit equal to request, CPU limit at most 5x request.
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+        - name: nginx
+          image: docker.io/library/nginx:1.29-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: https
+              containerPort: 9000
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+            - name: tls
+              mountPath: /stackable/tls
+            # nginx creates its temp dirs here on startup even with proxy buffering off, and the image
+            # owns /var/cache/nginx by its own UID, not the arbitrary one OpenShift assigns.
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+        # The Garage image ships no S3 client. This one talks to Garage over loopback, which keeps
+        # its requests out of the TLS and DNS picture.
+        - name: s3-client
+          image: docker.io/curlimages/curl:8.17.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sleep
+            - infinity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: garage
+        - name: data
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        # `service=garage` puts the Service's FQDN into the certificate, and only that name, which
+        # is why the S3Connection's host is the FQDN.
+        - name: tls
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: tls
+                  secrets.stackable.tech/scope: service=garage
+              spec:
+                accessModes:
+                  - ReadWriteOnce
+                resources:
+                  requests:
+                    storage: "1"
+                storageClassName: secrets.stackable.tech
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garage
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

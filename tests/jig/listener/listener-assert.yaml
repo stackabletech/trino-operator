@@ -1,0 +1,98 @@
+# The Listener object. `spec.type: NodePort` on the Service is a *consequence* of the class rather
+# than the listener operator's own answer. `smoke` asserts the Listener with `cluster-internal`, so
+# the claims here are the other value of the class, and `status.ingressAddresses`.
+apiVersion: listeners.stackable.tech/v1alpha1
+kind: Listener
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  className: external-unstable
+status:
+  ingressAddresses:
+    # A node port is allocated at run time, so the number cannot be declared, but that it is
+    # numeric, and that the port is named `https` rather than `http`, both can be. The name is the
+    # claim worth having: the coordinator defaults to TLS here, so an `http` ingress would mean the
+    # listener published the wrong one.
+    - addressType: IP
+      ports:
+        https: {$jig/regex: '[0-9]+'}
+---
+# The five Services: one NodePort from the listener operator, four ClusterIP from the Trino
+# operator. The cheapest way to catch a listener class leaking onto a service that should stay
+# internal.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: NodePort
+  ports:
+    # A NodePort Service with no port allocated is still `type: NodePort`, so the type alone does
+    # not say the coordinator is reachable.
+    - name: https
+      port: 8443
+      nodePort: {$jig/regex: '[0-9]+'}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+# Computed status, so the controller has done real arithmetic against real pods rather than echoing
+# what the operator asked for.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  expectedPods: 1
+  currentHealthy: 1
+  disruptionsAllowed: 1
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-worker
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  expectedPods: 1
+  currentHealthy: 1
+  disruptionsAllowed: 1

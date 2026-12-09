@@ -1,0 +1,164 @@
+# A stand-in for an OpenLineage backend such as Marquez: nginx accepts the HTTP transport's
+# `POST /api/v1/lineage` and keeps every request body as a file under /tmp/lineage/, which
+# `check_lineage.sh` reads.
+#
+# nginx discards the body on a `return`, so the lineage location sets `client_body_in_file_only` and
+# proxies to a local sink, which makes nginx write the body to a file it does not clean up.
+{%- if dimensions.openlineage_use_tls %}
+---
+# Suffixed with the namespace because a SecretClass is cluster-scoped and combinations run in
+# parallel.
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: openlineage-tls-{{ namespace }}
+spec:
+  backend:
+    autoTls:
+      ca:
+        autoGenerate: true
+        secret:
+          name: openlineage-tls-ca
+          namespace: {{ namespace }}
+{%- endif %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openlineage-receiver-config
+data:
+  nginx.conf: |
+    worker_processes  1;
+    error_log  /dev/stderr notice;
+    pid        /tmp/nginx.pid;
+    events { worker_connections 1024; }
+    http {
+      access_log            /dev/stdout;
+      client_body_temp_path /tmp/nginx-body;
+      proxy_temp_path       /tmp/nginx-proxy;
+      fastcgi_temp_path     /tmp/nginx-fastcgi;
+      uwsgi_temp_path       /tmp/nginx-uwsgi;
+      scgi_temp_path        /tmp/nginx-scgi;
+
+      server {
+        listen 127.0.0.1:8080;
+        location / { return 201; }
+      }
+
+      server {
+        listen 5000{% if dimensions.openlineage_use_tls %} ssl{% endif %};
+{%- if dimensions.openlineage_use_tls %}
+        ssl_certificate     /stackable/tls/tls.crt;
+        ssl_certificate_key /stackable/tls/tls.key;
+{%- endif %}
+        client_max_body_size 16m;
+
+        location = /api/v1/lineage {
+{%- if dimensions.openlineage_use_auth %}
+          # Without the token nginx answers 401 and keeps no body, so `check_lineage.sh` only
+          # passes if the coordinator authenticated.
+          if ($http_authorization != "Bearer openlineage-test-token") { return 401; }
+{%- endif %}
+          client_body_in_file_only on;
+          client_body_temp_path    /tmp/lineage;
+          proxy_pass http://127.0.0.1:8080;
+        }
+
+        location / { return 204; }
+      }
+    }
+---
+# A StatefulSet rather than a Deployment, for a pod name `check-lineage` can run in.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openlineage-receiver
+  labels:
+    app: openlineage-receiver
+spec:
+  replicas: 1
+  serviceName: openlineage-receiver
+  selector:
+    matchLabels:
+      app: openlineage-receiver
+  template:
+    metadata:
+      labels:
+        app: openlineage-receiver
+    spec:
+{%- if not facts.cluster.openshift %}
+      # Makes the emptyDir writable for the nginx-unprivileged group. On OpenShift the SCC assigns an
+      # fsGroup from the project's range instead.
+      securityContext:
+        fsGroup: 101
+{%- endif %}
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - containerPort: 5000
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+            - name: tmp
+              mountPath: /tmp
+{%- if dimensions.openlineage_use_tls %}
+            - name: tls
+              mountPath: /stackable/tls
+{%- endif %}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: openlineage-receiver-config
+        - name: tmp
+          emptyDir: {}
+{%- if dimensions.openlineage_use_tls %}
+        - name: tls
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: openlineage-tls-{{ namespace }}
+                  # Puts the Service's FQDN into the certificate, which is the host the coordinator
+                  # dials.
+                  secrets.stackable.tech/scope: service=openlineage-receiver
+                  secrets.stackable.tech/format: tls-pem
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                resources:
+                  requests:
+                    storage: "1"
+                storageClassName: secrets.stackable.tech
+{%- endif %}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openlineage-receiver
+  labels:
+    app: openlineage-receiver
+spec:
+  selector:
+    app: openlineage-receiver
+  ports:
+    - name: http
+      port: 5000
+      targetPort: 5000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openlineage-receiver
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
