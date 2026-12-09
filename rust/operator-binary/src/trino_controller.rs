@@ -26,9 +26,10 @@ use strum::{EnumDiscriminants, IntoStaticStr};
 
 use crate::{
     controller::{
+        Applied, KubernetesResources,
         apply::{self, Applier, ensure_random_secrets},
         build, dereference,
-        update_status::{self, update_status},
+        update_status::{self, update_status, update_status_after_error},
         validate,
     },
     crd::{APP_NAME, v1alpha1},
@@ -99,42 +100,63 @@ pub async fn reconcile_trino(
         .as_ref()
         .map_err(error_boundary::InvalidObject::clone)
         .context(InvalidTrinoClusterSnafu)?;
+
     let client = &ctx.client;
 
-    // dereference (client required)
-    let dereferenced_objects = dereference::dereference(client, trino)
+    // The steps which can fail are run in a block, so that `?` leaves only the block and the
+    // status is still updated afterwards.
+    let result: Result<KubernetesResources<Applied>> = async {
+        // dereference (client required)
+        let dereferenced_objects = dereference::dereference(client, trino)
+            .await
+            .context(DereferenceSnafu)?;
+
+        // validate (no client required)
+        let validated_cluster =
+            validate::validate(trino, &dereferenced_objects, &ctx.operator_environment)
+                .context(ValidateClusterSnafu)?;
+        tracing::debug!(
+            trino.name = %validated_cluster.name,
+            trino.namespace = %validated_cluster.namespace,
+            trino.uid = %validated_cluster.uid,
+            "Validated TrinoCluster"
+        );
+
+        // build (no client required)
+        let resources = build::build(&validated_cluster, &client.kubernetes_cluster_info)
+            .context(BuildResourcesSnafu)?;
+
+        // apply (client required)
+        ensure_random_secrets(client, &validated_cluster)
+            .await
+            .context(EnsureSecretsSnafu)?;
+
+        Applier::new(
+            client,
+            &validated_cluster,
+            ClusterResourceApplyStrategy::from(&trino.spec.cluster_operation),
+            &trino.spec.object_overrides,
+        )
+        .apply(resources)
         .await
-        .context(DereferenceSnafu)?;
+        .context(ApplyResourcesSnafu)
+    }
+    .await;
 
-    // validate (no client required)
-    let validated_cluster =
-        validate::validate(trino, &dereferenced_objects, &ctx.operator_environment)
-            .context(ValidateClusterSnafu)?;
-    tracing::debug!(
-        trino.name = %validated_cluster.name,
-        trino.namespace = %validated_cluster.namespace,
-        trino.uid = %validated_cluster.uid,
-        "Validated TrinoCluster"
-    );
-
-    // build (no client required)
-    let resources = build::build(&validated_cluster, &client.kubernetes_cluster_info)
-        .context(BuildResourcesSnafu)?;
-
-    // apply (client required)
-    ensure_random_secrets(client, &validated_cluster)
-        .await
-        .context(EnsureSecretsSnafu)?;
-
-    let applied = Applier::new(
-        client,
-        &validated_cluster,
-        ClusterResourceApplyStrategy::from(&trino.spec.cluster_operation),
-        &trino.spec.object_overrides,
-    )
-    .apply(resources)
-    .await
-    .context(ApplyResourcesSnafu)?;
+    let applied = match result {
+        Ok(applied) => applied,
+        Err(error) => {
+            // update status (client required)
+            if let Err(status_error) = update_status_after_error(client, trino, &error).await {
+                // The reconciliation error is the cause, so a status error is only logged.
+                tracing::warn!(
+                    error = &status_error as &dyn std::error::Error,
+                    "Failed to update the status after a failed reconciliation"
+                );
+            }
+            return Err(error);
+        }
+    };
 
     // update status (client required)
     update_status(client, trino, applied)

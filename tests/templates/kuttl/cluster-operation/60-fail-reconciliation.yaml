@@ -1,0 +1,11 @@
+---
+# An AuthenticationClass which does not exist lets every reconciliation fail in the dereference
+# step. The Pods keep running, because nothing is applied.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  clusterConfig:
+    authentication:
+      - authenticationClass: missing-authentication-class

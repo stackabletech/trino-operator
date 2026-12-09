@@ -3750,6 +3750,14 @@ spec:
                   - type
                   type: object
                 type: array
+              observedGeneration:
+                description: |-
+                  The `metadata.generation` which the status was computed for. If it is lower than the
+                  current one, then the operator has not processed the current spec yet. The `Synced`
+                  condition shows whether the last reconciliation applied the spec.
+                format: int64
+                nullable: true
+                type: integer
             type: object
         required:
         - spec

@@ -400,6 +400,12 @@ pub mod versioned {
     pub struct TrinoClusterStatus {
         #[serde(default)]
         pub conditions: Vec<ClusterCondition>,
+
+        /// The `metadata.generation` which the status was computed for. If it is lower than the
+        /// current one, then the operator has not processed the current spec yet. The `Synced`
+        /// condition shows whether the last reconciliation applied the spec.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub observed_generation: Option<i64>,
     }
 }
 
