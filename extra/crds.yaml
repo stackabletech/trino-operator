@@ -3758,6 +3758,13 @@ spec:
                 format: int64
                 nullable: true
                 type: integer
+              reconciledByOperatorVersion:
+                description: |-
+                  The version of the operator which last reconciled the cluster successfully. After an
+                  operator upgrade, it is the previous version until the new operator has reconciled the
+                  cluster.
+                nullable: true
+                type: string
             type: object
         required:
         - spec

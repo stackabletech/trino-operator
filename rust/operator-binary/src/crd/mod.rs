@@ -407,6 +407,12 @@ pub mod versioned {
         /// Events.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub observed_generation: Option<i64>,
+
+        /// The version of the operator which last reconciled the cluster successfully. After an
+        /// operator upgrade, it is the previous version until the new operator has reconciled the
+        /// cluster.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub reconciled_by_operator_version: Option<String>,
     }
 }
 

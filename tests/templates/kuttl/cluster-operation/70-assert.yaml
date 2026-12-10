@@ -12,6 +12,7 @@ resourceRefs:
     ref: trino
 assertAll:
   - celExpr: trino.status.observedGeneration == trino.metadata.generation
+  - celExpr: trino.status.reconciledByOperatorVersion != ""
 ---
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster

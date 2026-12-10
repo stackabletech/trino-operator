@@ -14,6 +14,7 @@ use stackable_operator::{
 use strum::{EnumDiscriminants, IntoStaticStr};
 
 use crate::{
+    built_info,
     controller::{Applied, KubernetesResources},
     crd::v1alpha1,
     trino_controller::{CONTROLLER_NAME, OPERATOR_NAME, PRODUCT_NAME, TRINO_OPERATOR_NAME},
@@ -118,6 +119,7 @@ fn build_status(
     v1alpha1::TrinoClusterStatus {
         conditions: build_cluster_conditions(trino, Some(stateful_sets)),
         observed_generation: trino.metadata.generation,
+        reconciled_by_operator_version: Some(built_info::PKG_VERSION.to_owned()),
     }
 }
 
@@ -201,6 +203,16 @@ mod tests {
         assert_eq!(
             ClusterConditionStatus::True,
             condition(&status.conditions, ClusterConditionType::Available).status
+        );
+    }
+
+    #[test]
+    fn successful_reconciliation_sets_the_operator_version() {
+        let status = build_status(&trino(2), vec![stateful_set(1, 1)]);
+
+        assert_eq!(
+            Some(built_info::PKG_VERSION),
+            status.reconciled_by_operator_version.as_deref()
         );
     }
 

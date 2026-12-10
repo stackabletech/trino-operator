@@ -10,6 +10,9 @@ All notable changes to this project will be documented in this file.
 - Add `status.observedGeneration` to the status of the TrinoCluster. It is the
   `metadata.generation` which was last reconciled successfully. If it is lower than the current
   one, then the current spec is not applied ([#984]).
+- Add `status.reconciledByOperatorVersion` to the status of the TrinoCluster. It is the version of
+  the operator which last reconciled the cluster successfully, so it shows whether the cluster
+  was reconciled after an operator upgrade ([#984]).
 
 ### Changed
 
