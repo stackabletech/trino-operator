@@ -1,7 +1,4 @@
-# The same TrinoCluster with the `remove` rolegroups gone from both roles.
-#
-# jig applies desired state, so the removal *is* this document not mentioning them: server-side
-# apply prunes fields jig previously owned and no longer declares.
+# trino.yaml without the `remove` rolegroups.
 ---
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
@@ -43,12 +40,6 @@ spec:
     roleGroups:
       default:
         replicas: 1
-#
-# Everything the operator built for the removed rolegroups has to go. The rolegroup Services are
-# `-headless` and `-metrics`: visible on the surviving `default` rolegroup, which has both and no
-# plain-named Service. An absent assertion for a name that never exists passes however broken the
-# operator is, so each object is asserted under the name actually created.
-#
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -133,10 +124,7 @@ metadata:
   name: trino-worker-remove-catalog
   labels:
     jig.stackable.tech/assertion: absent
-#
-# Also checked: the other rolegroup has to survive. "Ten objects are gone" passes just as well if
-# the operator tore down the whole cluster.
-#
+# The other rolegroup survives, so a torn-down cluster cannot pass.
 ---
 apiVersion: apps/v1
 kind: StatefulSet

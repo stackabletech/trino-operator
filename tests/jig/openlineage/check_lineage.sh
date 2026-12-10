@@ -1,8 +1,6 @@
 #!/bin/sh
-# Runs inside the receiver. Passes once one stored body is the CTAS's COMPLETE event, with
-# `tpch.tiny.nation` as its input, `nation_copy` as its output and a job name from `jobNameFormat`.
-# The table name alone is not enough: the COMPLETE event of the `DROP TABLE` before the CTAS names
-# it in its SQL.
+# Matches inputs and outputs rather than the table name, because the `DROP TABLE` before the CTAS
+# also names it.
 #
 # The receiver has no jq, so the patterns rely on the key order of the compact JSON Trino writes.
 set -u

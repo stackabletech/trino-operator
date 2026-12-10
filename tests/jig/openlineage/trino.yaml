@@ -5,7 +5,7 @@ kind: Secret
 metadata:
   name: openlineage-token
 stringData:
-  # The operator hands this to the HTTP transport as its API key, which it sends as a bearer token.
+  # Sent as a bearer token.
   apiKey: openlineage-test-token
 {%- endif %}
 ---

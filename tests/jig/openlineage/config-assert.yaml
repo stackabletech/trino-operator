@@ -1,7 +1,3 @@
-# What the operator renders from `clusterConfig.lineage`. The file is deterministic, so it is
-# byte-exact, and the API key line exists exactly when
-# `credentialsSecretName` is set.
-#
 # Trino reads the event listener file only when `config.properties` names it.
 ---
 apiVersion: v1
@@ -26,7 +22,6 @@ data:
     openlineage-event-listener.transport.url={% if dimensions.openlineage_use_tls %}https{% else %}http{% endif %}\://openlineage-receiver.{{ namespace }}.svc.cluster.local\:5000
     openlineage-event-listener.trino.uri=https\://trino-coordinator\:8443
 ---
-# The listener runs on the coordinator only.
 apiVersion: v1
 kind: ConfigMap
 metadata:

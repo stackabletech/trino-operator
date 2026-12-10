@@ -1,8 +1,6 @@
-# The claim: with `clusterConfig.clientProtocol.spooling` set, Trino hands a large result to the
-# client as segments in the S3 location rather than inline, and the client can read them.
+# With spooling configured, Trino hands a large result to the client as segments in S3, and the
+# client can read them.
 dimensions:
-  # Newest only. The spooling protocol works reliably from Trino 476 on, which every value in
-  # jig.yaml meets, and nothing here tells versions apart.
   - trino_version: last
 
 tasks:
@@ -11,7 +9,6 @@ tasks:
     steps:
       - manifests: ../setup.yaml
 
-  # Garage is what `smoke` already uses, so the case shares its S3 fixture.
   - id: install-garage
     needs: [setup]
     timeout: 10m
@@ -20,7 +17,6 @@ tasks:
 
   - id: install-trino
     needs: [install-garage]
-    # Trino is slow to start and the image is large.
     timeout: 20m
     steps:
       - manifests: trino.yaml
@@ -47,8 +43,6 @@ tasks:
           pod: trino-test-helper-0
           args: ["-c", "trino-coordinator"]
 
-  # The other side of the segment the client read: Trino wrote it into the spooling location. Shell,
-  # because S3 is not a Kubernetes API. The SigV4 region and key pair are Garage's, from garage.yaml.
   - id: check-segments
     needs: [read-spooled-segment]
     timeout: 2m
@@ -56,7 +50,7 @@ tasks:
       - check: >-
           kubectl -n {{ namespace }} exec deploy/garage -c s3-client --
           curl --fail --silent --show-error
-          --aws-sigv4 "aws:amz:region-1:s3"
-          --user "GK31c0ffee31c0ffee31c0ffee:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+          --aws-sigv4 "aws:amz:{{ consts.s3_region }}:s3"
+          --user "{{ consts.s3_access_key }}:{{ consts.s3_secret_key }}"
           "http://127.0.0.1:3900/trino?list-type=2&prefix=spooling/"
           | grep --only-matching '<KeyCount>[1-9][0-9]*</KeyCount>'

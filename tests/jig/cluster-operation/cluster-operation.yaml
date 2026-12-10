@@ -1,24 +1,15 @@
-# Walks the cluster through running -> stopped -> paused -> running, checking both the CR's own
-# conditions and what actually happened to the StatefulSets, and whether Trino still works at the
-# end. Then deletes every object the operator applied and requires each back,
-# which is how a kind the operator applies but does not watch shows up.
-#
-# The cluster is declared once and each transition is a `patch:` step, so what changes between
-# states is the only thing written down.
+# Walks the cluster through running -> stopped -> paused -> running, then deletes every object the
+# operator owns and requires each back.
 dimensions:
-  # Newest only: it tests operator behaviour, which does not vary by Trino version.
   - trino_version: last
 
 tasks:
 
   - id: install-trino
-    # Trino is slow to start and the image is large.
     timeout: 20m
     steps:
       - manifests: trino.yaml
       - manifests: running-assert.yaml
-      # The reason the restart below means anything: a ready worker pod is not a worker that joined
-      # the cluster. This is the baseline the same check re-establishes at the end.
       - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"
 
   - id: stop-trino
@@ -40,8 +31,7 @@ tasks:
     needs: [stop-trino]
     timeout: 10m
     steps:
-      # Note `stopped: false` alongside the pause. That is the actual experiment: the CR now says
-      # "run", and the only reason the cluster must stay down is that reconciliation is paused.
+      # `stopped: false`, so only the pause keeps the cluster down.
       - patch:
           apiVersion: trino.stackable.tech/v1alpha1
           kind: TrinoCluster
@@ -51,13 +41,8 @@ tasks:
             clusterOperation:
               stopped: false
               reconciliationPaused: true
-      # `remains:` is the whole reason this task is a test. Zero replicas is *already* true when the
-      # assertion is made (the stop before it saw to that) so an ordinary assertion matches on the
-      # first poll and passes before the operator could have reacted to `stopped: false` at all. An
-      # operator that ignored `reconciliationPaused` entirely would sail through it.
-      #
-      # Thirty seconds is comfortably longer than the operator's reconcile loop. It catches an
-      # operator that scales back up; it samples rather than watches, so it does not catch a blip.
+      # Zero replicas already holds from the stop, so it has to keep holding for longer than a
+      # reconcile to show the pause was obeyed.
       - manifests: paused-assert.yaml
         remains: 30s
 
@@ -80,40 +65,18 @@ tasks:
     needs: [restart-trino]
     timeout: 5m
     steps:
-      # The point of the whole case. A worker that never rejoined the coordinator still has
-      # `readyReplicas: 1`, so a restart that left Trino unable to plan a query would pass without
-      # this query.
-      #
-      # `check:`, not `run:`: worker registration is genuinely something to converge on. The pod
-      # passes its readiness probe before it has announced itself to the coordinator, so this is a
-      # real wait rather than a verdict being retried.
       - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"
 
-  # After verify-cluster, because deleting the StatefulSets restarts the pods that check talks to.
+  # Each kind of owned object is deleted and has to come back. Only a reconcile set off by the
+  # deletion recreates it, so this fails for a kind the operator applies but does not watch. The
+  # owner reference excludes the Service listener-operator creates, which carries the same labels.
   #
-  # Deletes, a kind at a time, every object of the kinds named below that carries the operator's
-  # labels for trino and has the TrinoCluster as controller owner, and each has to come back within 30s
-  # with a new UID and that owner. Recreation needs a reconcile set off
-  # by the deletion itself, so this fails for any kind the operator applies but does not watch. The
-  # owner reference leaves out what another controller derives from the operator's objects, such as
-  # the Service listener-operator creates for the coordinator Listener, which carries the same labels.
+  # A reconcile already running or due would recreate the object regardless, so each deletion waits
+  # for a quiet operator: StatefulSets rolled out, then longer than one reconcile. ConfigMaps,
+  # StatefulSets and Listeners go last, because recreating them sets off further reconciles.
   #
-  # A reconcile re-applies every object, so one still running, or still due, when an object is
-  # deleted recreates it whether or not the operator watches its kind. Each deletion therefore starts
-  # from a quiet operator: every StatefulSet rolled out, then a pause longer than one reconcile. That
-  # wait is shell, because jig cannot assert "rolled out", which compares a StatefulSet's fields with
-  # each other.
-  #
-  # The kinds whose recreation sets off further reconciles go last, so every other kind is judged
-  # before any of that starts: a recreated ConfigMap makes the restarter roll the StatefulSets, a
-  # recreated StatefulSet brings new pods, and each StatefulSet status change is a reconcile. The
-  # wait covers that between deletions, but the restarter reacts with a delay it can miss. Listeners
-  # come last of all, because listener-operator writes a recreated Listener's status and the
-  # operator reconciles on that.
-  #
-  # `owned-assert.yaml` names every object the sweep has to reach, so one that drops its labels or
-  # its owner fails before the sweep rather than leaving it unnoticed. A kind the operator starts
-  # applying is not deleted until it is added here.
+  # owned-assert.yaml first, so an object that lost its labels or owner fails instead of escaping
+  # the sweep.
   - id: delete-owned-resources
     needs: [verify-cluster]
     timeout: 15m
@@ -154,6 +117,4 @@ tasks:
       - delete: {apiVersion: listeners.stackable.tech/v1alpha1, kind: Listener, metadata: *owned}
         recreated: 30s
       - manifests: running-assert.yaml
-      # Recreated StatefulSets mean new pods, and a ready worker pod is not yet a worker the
-      # coordinator knows about.
       - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"

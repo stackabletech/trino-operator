@@ -1,5 +1,3 @@
-# ZooKeeper exists only because HDFS needs it. Nothing here is under test, which is why its version
-# is a const rather than a dimension: see jig.yaml.
 apiVersion: zookeeper.stackable.tech/v1alpha1
 kind: ZookeeperCluster
 metadata:

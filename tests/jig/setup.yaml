@@ -1,10 +1,7 @@
-# Everything the fixtures need before any product starts: the LimitRange every pod in the case is
-# held to, the S3 credentials, and the S3Connection to Garage.
 ---
-# Applies to every container in the namespace, including those the operators create: each has to
-# declare CPU and memory requests and limits, with the memory limit equal to its request and the CPU
-# limit at most five times its request. A pod that breaks any of that is rejected at admission and
-# never starts.
+# Every container in the namespace, including the operators' ones, needs requests and limits, a
+# memory limit equal to its request and a CPU limit at most 5x its request, or it is rejected at
+# admission.
 apiVersion: v1
 kind: LimitRange
 metadata:
@@ -19,8 +16,8 @@ spec:
 apiVersion: secrets.stackable.tech/v1alpha1
 kind: SecretClass
 metadata:
-  # Short, because the operators name a volume `<this>-s3-credentials`, which Kubernetes caps at 63
-  # characters, and the namespace already spends up to 37 of them.
+  # Short, because the operators name a volume `<this>-s3-credentials`, which is capped at 63
+  # characters, and the namespace takes up to 37 of them.
   name: s3-{{ namespace }}
 spec:
   backend:
@@ -35,21 +32,19 @@ metadata:
   labels:
     secrets.stackable.tech/class: s3-{{ namespace }}
 stringData:
-  # The pair Garage creates its default key from, in garage.yaml.
-  accessKey: GK31c0ffee31c0ffee31c0ffee
-  secretKey: deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+  accessKey: "{{ consts.s3_access_key }}"
+  secretKey: "{{ consts.s3_secret_key }}"
 ---
 apiVersion: s3.stackable.tech/v1alpha1
 kind: S3Connection
 metadata:
   name: garage
 spec:
-  # The FQDN, because it is the only name the `tls` SecretClass puts into Garage's certificate.
+  # The FQDN, because it is the only name in Garage's certificate.
   host: garage.{{ namespace }}.svc.cluster.local
   port: 9000
-  # Has to match `s3_region` in garage.yaml.
   region:
-    name: region-1
+    name: "{{ consts.s3_region }}"
   accessStyle: Path
   credentials:
     secretClass: s3-{{ namespace }}

@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 # Usage: emit_lineage.py -c <coordinator host>
 #
-# Runs a CREATE TABLE AS SELECT, so the OpenLineage event listener has something to emit: the
-# plugin's default `include-query-types` filters out a plain SELECT. The input dataset is
-# `tpch.tiny.nation`, the output the blackhole table `nation_copy`.
+# A CTAS, because the listener's default `include-query-types` filters out a plain SELECT.
 import argparse
 
 import trino

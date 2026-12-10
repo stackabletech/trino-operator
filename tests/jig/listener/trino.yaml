@@ -2,8 +2,7 @@
 apiVersion: authentication.stackable.tech/v1alpha1
 kind: AuthenticationClass
 metadata:
-  # Suffixed: AuthenticationClass is cluster-scoped, so a fixed name is shared between
-  # combinations running concurrently.
+  # Suffixed, because AuthenticationClass is cluster-scoped.
   name: trino-listener-auth-{{ namespace }}
 spec:
   provider:
@@ -30,15 +29,11 @@ spec:
     productVersion: "{{ dimensions.trino_version.version }}"
     pullPolicy: IfNotPresent
   clusterConfig:
-    # Authentication is what puts the coordinator on 8443: the operator defaults
-    # `tls.serverSecretClass` when it is not set, so this case runs the *default* security posture
-    # rather than the explicit one `tls` exercises.
     authentication:
       - authenticationClass: trino-listener-auth-{{ namespace }}
     catalogLabelSelector: {}
   coordinators:
     roleConfig:
-      # The whole case: ask for an externally reachable coordinator and see what appears.
       listenerClass: external-unstable
     config:
       resources:

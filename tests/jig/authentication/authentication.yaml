@@ -1,14 +1,6 @@
-# The claim: a Trino coordinator given five AuthenticationClasses (OpenID Connect, two static
-# password files, two LDAP directories) accepts a user from each, refuses a wrong password, and picks
-# up a user added to or removed from a password file without a restart.
-#
-# Each login runs `SELECT current_user` and checks the user it ran as. Counting active workers would
-# not depend on the login.
-#
-# A refusal has to be an HTTP 401, so an unreachable coordinator does not pass for one.
+# A coordinator with five AuthenticationClasses accepts a user from each, refuses a wrong password,
+# and picks up password file changes without a restart.
 dimensions:
-  # Newest only: the authenticators are configured by the operator, and nothing here tells Trino
-  # versions apart.
   - trino_version: last
   - ldap_use_tls
 
@@ -18,7 +10,6 @@ tasks:
     timeout: 5m
     steps:
       - manifests: openldap.yaml
-      # The fixtures, before Trino depends on them: each seeded user can bind to its own directory.
       - check:
           program: check_bind.sh
           pod: openldap-0
@@ -43,10 +34,8 @@ tasks:
   - id: test-helper
     timeout: 5m
     steps:
-      - manifests: test-helper.yaml
+      - manifests: ../test-helper.yaml
 
-  # One user from each password file and each directory. Asserts, because the coordinator reports
-  # ready before it serves its first query.
   - id: password-logins
     needs: [install-trino, test-helper]
     timeout: 5m
@@ -81,10 +70,12 @@ tasks:
           pod: trino-test-helper-0
           args: ["https://trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local:8443/ui/"]
 
-  # The operator mounts the password file's Secret, and Trino rereads it.
+  # A restarted coordinator would pass the logins too, so its UID tells a reread from a restart.
   - id: hot-reload
     needs: [password-logins]
     timeout: 10m
+    vars:
+      coordinator_uid: {apiVersion: v1, kind: Pod, name: trino-coordinator-default-0, field: metadata.uid}
     steps:
       - patch:
           apiVersion: v1
@@ -108,3 +99,4 @@ tasks:
           program: login.py
           pod: trino-test-helper-0
           args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "hot_reloaded", "hot_reloaded", "refused"]
+      - manifests: not-restarted-assert.yaml

@@ -23,10 +23,7 @@ def get_connection(username, password, coordinator):
 
 
 if __name__ == "__main__":
-    # Construct an argument parser
     all_args = argparse.ArgumentParser()
-
-    # Add arguments to the parser
     all_args.add_argument("-u", "--user", required=True, help="Username to connect as")
     all_args.add_argument(
         "-p", "--password", required=True, help="Password for the user"

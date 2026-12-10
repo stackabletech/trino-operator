@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Upload delta-table/ into the `trino` bucket under delta-table/, from the Garage pod's s3-client
-# container, as the files of a Delta Lake table that Trino registers later.
-#
-#   upload_delta_table.sh <namespace>
-#
-# The SigV4 region and key pair are Garage's, from garage.yaml.
+#   upload_delta_table.sh <namespace> <s3 region> <access key> <secret key>
 set -euo pipefail
 
 NAMESPACE="$1"
+REGION="$2"
+ACCESS_KEY="$3"
+SECRET_KEY="$4"
 POD=$(kubectl -n "$NAMESPACE" get pod -l app=garage -o jsonpath='{.items[0].metadata.name}')
 
 kubectl cp -n "$NAMESPACE" -c s3-client delta-table "$POD:/tmp/delta-table"
@@ -18,9 +16,9 @@ kubectl -n "$NAMESPACE" exec "$POD" -c s3-client -- sh -euc '
     # Garage rejects the signature of a path with a literal `=`, as the partition directories have.
     key=$(echo "$file" | sed "s/=/%3D/g")
     curl --fail --silent --show-error \
-      --aws-sigv4 "aws:amz:region-1:s3" \
-      --user "GK31c0ffee31c0ffee31c0ffee:deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef" \
+      --aws-sigv4 "aws:amz:$1:s3" \
+      --user "$2:$3" \
       --upload-file "$file" "http://127.0.0.1:3900/trino/$key"
     echo "uploaded $file"
   done
-'
+' sh "$REGION" "$ACCESS_KEY" "$SECRET_KEY"

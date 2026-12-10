@@ -1,5 +1,3 @@
-# OPA, and the rego bundle Trino asks for authorization decisions. A fixture here: what the policy
-# *says* is `opa-authorization`'s case; `smoke` only needs Trino to reach a running OPA.
 apiVersion: opa.stackable.tech/v1alpha1
 kind: OpaCluster
 metadata:

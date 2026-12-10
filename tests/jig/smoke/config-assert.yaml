@@ -1,24 +1,10 @@
-# What the operator decided to put into the rolegroup and catalog ConfigMaps, where no other check
-# would notice a wrong value. Everything else in these files is proven by the queries in
-# `check-trino`: a wrong discovery port, keystore, catalog connection or password file breaks them.
-#
-# Kept here, because the queries still pass without them:
-# - Client authentication on the coordinator. A client that sends a password also gets in when the
-#   coordinator asks for none.
-# - TLS and the shared secret between coordinator and workers, and discovery over HTTPS.
-# - `node-scheduler.include-coordinator=false`, without which the coordinator runs query tasks too.
-# - `query.max-execution-time=5s`. It is declared nowhere: the operator derives it from the workers'
-#   `gracefulShutdownTimeout: 5s`, as the minimum across worker rolegroups, so the coordinator turns
-#   away a query that would outlive a worker's shutdown window.
-# - The workers' `shutdown.grace-period=30s`, an operator constant that is deliberately unrelated to
-#   `gracefulShutdownTimeout`. Asserting it catches someone "fixing" the apparent inconsistency.
-# - The OPA policy URIs. The smoke policy defines no row filters and an empty column-mask list, so
-#   the queries pass the same with those two URIs wrong.
-# - The heap the operator computed, and the JVM options that load security.properties, the JMX
-#   exporter and the client truststore.
-# - The DNS cache TTLs.
-# - Credentials in the catalog files only as `${ENV:...}` placeholders: a literal secret written
-#   into a ConfigMap passes every query.
+# Only the settings the queries in `check-trino` would still pass without. Notably:
+# - `query.max-execution-time=5s` is declared nowhere: the operator derives it from the workers'
+#   `gracefulShutdownTimeout`.
+# - `shutdown.grace-period=30s` is an operator constant, deliberately unrelated to
+#   `gracefulShutdownTimeout`.
+# - The heap follows `consts.trino_memory`.
+# - Catalog credentials appear only as `${ENV:...}` placeholders, never as literals.
 {%- for role in ["coordinator", "worker"] %}
 ---
 apiVersion: v1
@@ -48,9 +34,7 @@ data:
 {%- else %}
       - shutdown.grace-period=30s
 {%- endif %}
-  # The rest of jvm.config is Trino's own recommended tuning, which differs between versions and is
-  # not the operator's claim. `--add-modules` is version-dependent behaviour, so it is asserted per
-  # version.
+  # The rest of jvm.config is Trino's recommended tuning, which differs between versions.
   jvm.config:
     $jig/lines:
       - "-Xms1638m"

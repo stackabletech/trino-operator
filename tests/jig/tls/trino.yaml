@@ -5,9 +5,7 @@
 apiVersion: authentication.stackable.tech/v1alpha1
 kind: AuthenticationClass
 metadata:
-  # Suffixed with the namespace: AuthenticationClass is cluster-scoped, so two combinations running
-  # concurrently would otherwise share one object and whichever finishes first deletes it out from
-  # under the other.
+  # Suffixed, because AuthenticationClass is cluster-scoped.
   name: trino-users-auth-{{ namespace }}
 spec:
   provider:
@@ -66,8 +64,6 @@ spec:
     productVersion: "{{ dimensions.trino_version.version }}"
     pullPolicy: IfNotPresent
   clusterConfig:
-    # No catalogs: `SHOW CATALOGS` against an empty cluster still exercises the whole connection
-    # path, which is what this case is about.
     catalogLabelSelector: {}
     tls:
 {% if tls %}
@@ -132,9 +128,6 @@ status:
   readyReplicas: 1
   replicas: 1
 ---
-# The port the coordinator publishes is the one thing about TLS visible from outside the pod without
-# connecting to it. It is *not* evidence that plaintext is refused: `check_tls.py` is what tests
-# that, because a Service listing 8443 says nothing about whether 8080 also answers.
 apiVersion: v1
 kind: Service
 metadata:

@@ -1,5 +1,4 @@
-# Five AuthenticationClasses, two per provider where a provider can be given twice, so the case
-# shows Trino consulting each of them rather than the first one of its kind.
+# Two of each provider where possible, so Trino has to consult more than the first of its kind.
 ---
 apiVersion: authentication.stackable.tech/v1alpha1
 kind: AuthenticationClass
@@ -88,8 +87,7 @@ spec:
 {%- endif %}
 {%- endfor %}
 ---
-# Both directories take the same admin bind.
-# Trino mounts it as volume `<name>-bind-credentials`, which has to fit in 63 characters.
+# Short, because Trino mounts it as volume `<name>-bind-credentials`, capped at 63 characters.
 apiVersion: secrets.stackable.tech/v1alpha1
 kind: SecretClass
 metadata:

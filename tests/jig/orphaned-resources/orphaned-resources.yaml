@@ -1,14 +1,11 @@
-# The claim: removing a rolegroup from a TrinoCluster removes everything the operator created for it,
-# and leaves the other rolegroup alone. Two roles, two rolegroups each, then one rolegroup is deleted
-# from both roles and twelve objects have to disappear. Each of them is shown to exist first.
+# Removing a rolegroup removes everything the operator created for it and leaves the other
+# rolegroup alone.
 dimensions:
-  # Newest only: it tests operator behaviour, which does not vary by Trino version.
   - trino_version: last
 
 tasks:
 
   - id: install-trino
-    # Trino is slow to start and the image is large.
     timeout: 20m
     steps:
       - manifests: trino.yaml
@@ -17,7 +14,4 @@ tasks:
     needs: [install-trino]
     timeout: 10m
     steps:
-      # To jig an apply is the desired state, so a partial document (`roleGroups: {remove: null}`)
-      # would leave the rolegroups exactly where they are. This is the full CR without them, which
-      # is what actually says "these are gone".
       - manifests: trino-without-remove.yaml

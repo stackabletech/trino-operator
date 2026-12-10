@@ -1,9 +1,5 @@
-# What the operator built, and the half of it that fails *silently*. The labels are how jig's own
-# teardown and everything else finds these objects; the ownerReferences are what make them go when
-# the CR does; a PodDisruptionBudget whose selector matches nothing reports `expectedPods: 0` and
-# protects nothing. All of that leaves a green, running cluster when it is wrong.
-#
-# Matching is a subset, so the fields not named here are the ones nothing would notice.
+# The labels, owner references and PodDisruptionBudget selectors a running cluster does not need, so
+# nothing else would notice them being wrong.
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -50,8 +46,7 @@ spec:
       containers:
         - name: trino
           env:
-            # COMMON_VAR is set at both levels; the rolegroup wins. That precedence is the claim,
-            # and it is invisible unless both values appear in the CR, which they do.
+            # Set at role and rolegroup level: the rolegroup wins.
             - name: COMMON_VAR
               value: group-value
             - name: GROUP_VAR
@@ -110,8 +105,7 @@ spec:
       containers:
         - name: trino
           env:
-            # COMMON_VAR is set at both levels; the rolegroup wins. That precedence is the claim,
-            # and it is invisible unless both values appear in the CR, which they do.
+            # Set at role and rolegroup level: the rolegroup wins.
             - name: COMMON_VAR
               value: group-value
             - name: GROUP_VAR

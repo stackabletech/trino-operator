@@ -2,8 +2,7 @@
 apiVersion: authentication.stackable.tech/v1alpha1
 kind: AuthenticationClass
 metadata:
-  # Suffixed: AuthenticationClass is cluster-scoped, so a fixed name is shared between combinations
-  # running concurrently.
+  # Suffixed, because AuthenticationClass is cluster-scoped.
   name: trino-logging-auth-{{ namespace }}
 spec:
   provider:
@@ -32,8 +31,7 @@ spec:
   clusterConfig:
     catalogLabelSelector: {}
     vectorAggregatorConfigMapName: trino-vector-aggregator-discovery
-    # Not here to test authentication. It adds the password-file-updater container to the
-    # coordinator, which is a fourth container whose logging config the operator has to wire up.
+    # Only for the password-file-updater container it adds, whose logging has to be wired up too.
     authentication:
       - authenticationClass: trino-logging-auth-{{ namespace }}
   coordinators:
@@ -45,7 +43,6 @@ spec:
         memory:
           limit: "{{ consts.trino_memory }}"
     roleGroups:
-      # Logging configured through the CR.
       automatic-log-config:
         replicas: 1
         config:
@@ -91,7 +88,6 @@ spec:
               - name: prepared-logs
                 configMap:
                   name: prepared-logs
-      # Logging configured by a ConfigMap the test supplies.
       custom-log-config:
         replicas: 1
         config:
@@ -149,19 +145,8 @@ spec:
                 custom:
                   configMap: trino-log-config
 ---
-#
-# Four StatefulSets, and on each one the Vector sidecar's environment.
-#
-# Written once over `consts.sidecars` rather than four times. ZooKeeper's `logging` owns these
-# assertions for that operator; this is the same claim one dimension wider, so attribution has to
-# distinguish four pods across two roles rather than two pods in one role. The aggregator's own
-# Vector config filters on pod and container, so a rolegroup mislabelled here fails three tasks
-# later as a counter that did not move, with nothing pointing at the cause.
-#
-# The six env vars are the ones that can be *silently* wrong. A bad VECTOR_CONFIG_YAML or a bad
-# config mount crashes vector, so `readyReplicas` already covers those. What is left are the six
-# that leave a healthy, ready container shipping nothing, or shipping unattributable logs.
-#
+# The Vector sidecar settings that leave a ready container shipping nothing or mislabelled logs. A
+# mislabelled rolegroup would otherwise only show up later as an aggregator counter that did not move.
 {% for sidecar in consts.sidecars %}
 ---
 apiVersion: apps/v1
@@ -174,12 +159,7 @@ spec:
   template:
     spec:
 {%- if sidecar.custom %}
-      # What makes this rolegroup *custom*. Without it nothing distinguishes the two log-config
-      # paths: both produce logs, so both satisfy the aggregator counters, and an operator that
-      # ignored `custom.configMap` entirely and generated a config anyway would pass the whole test.
-      #
-      # `volumes` is a list-map keyed on `name` in the Kubernetes schema, so declaring the one
-      # volume that matters matches it wherever it sits in the list.
+      # Both log-config paths produce logs, so only this mount shows `custom.configMap` was used.
       volumes:
         - name: log-config
           configMap:
@@ -188,28 +168,21 @@ spec:
       containers:
         - name: vector
           env:
-            # The whole reason the sidecar exists: it finds the aggregator through the discovery
-            # ConfigMap named in `vectorAggregatorConfigMapName`. Point this at the wrong ConfigMap
-            # or the wrong key and vector starts, stays ready, and ships to nowhere.
             - name: VECTOR_AGGREGATOR_ADDRESS
               valueFrom:
                 configMapKeyRef:
                   name: trino-vector-aggregator-discovery
                   key: ADDRESS
-            # The pair the whole table exists to keep distinct.
             - name: ROLE_NAME
               value: {{ sidecar.role }}
             - name: ROLE_GROUP_NAME
               value: {{ sidecar.group }}
             - name: CLUSTER_NAME
               value: test-trino
-            # Downward API rather than a literal, so a rename cannot desync it. Worth asserting
-            # because `metadata.name` is an equally valid-looking fieldPath and would be wrong.
             - name: NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The directory vector tails. Wrong, and it tails an empty one forever.
             - name: LOG_DIR
               value: /stackable/log
 status:
@@ -217,13 +190,8 @@ status:
   replicas: 1
 {% endfor %}
 ---
-# The other half of the automatic-versus-custom claim, and the one that says the CR was *obeyed*
-# rather than merely accepted. `logging.containers.trino.loggers` in the CR has to arrive as Trino's
-# own `log.properties`, where the ROOT logger is spelled as an empty key.
-#
-# The two rolegroups below differ in exactly one line, and that difference is the test: the
-# coordinator declares no ROOT level and gets the default, the worker declares `ROOT: ERROR`. An
-# operator that generated one config and used it for both roles passes every other assertion here.
+# The CR's loggers in Trino's `log.properties`, where ROOT is an empty key. Only the worker sets
+# ROOT, so one config used for both roles fails here.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -245,6 +213,5 @@ metadata:
 data:
   log.properties:
     $jig/lines:
-      # `ROOT: ERROR` in the CR, and the only line that differs from the coordinator's.
       - "=error"
       - "io.trino=info"

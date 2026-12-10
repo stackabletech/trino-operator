@@ -1,7 +1,6 @@
-#
-# A pod with a Trino client in it, kept alive by `sleep infinity`, so the query checks run from
-# inside the cluster. They have to: the coordinator is only reachable on a Service, and the checks
-# authenticate and speak TLS to it.
+# The `tls` CA is mounted at /stackable/tls/ca.crt but deliberately not exported as
+# REQUESTS_CA_BUNDLE: requests lets that variable override `session.verify = False`, which the
+# checks that connect by short Service names rely on.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -9,8 +8,6 @@ metadata:
   name: integration-tests-sa
 {%- if facts.cluster.openshift %}
 ---
-# Only on OpenShift, where the helper needs the privileged SCC. Off OpenShift a Role would grant
-# nothing to a ServiceAccount that needs nothing.
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
@@ -52,10 +49,17 @@ spec:
         app: trino-test-helper
     spec:
       serviceAccountName: integration-tests-sa
+{%- if not facts.cluster.openshift %}
+      securityContext:
+        fsGroup: 1000
+{%- endif %}
       containers:
         - name: trino-test-helper
           image: {{ consts.testing_tools_image }}
           command: ["sleep", "infinity"]
+          volumeMounts:
+            - name: tls
+              mountPath: /stackable/tls
           # 256Mi, because decoding one spooled result segment of about 44,000 rows peaks at about
           # 85Mi.
           resources:
@@ -65,6 +69,21 @@ spec:
             limits:
               cpu: "500m"
               memory: "256Mi"
+      volumes:
+        - name: tls
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: tls
+                  secrets.stackable.tech/scope: pod,node
+              spec:
+                storageClassName: secrets.stackable.tech
+                accessModes:
+                  - ReadWriteOnce
+                resources:
+                  requests:
+                    storage: "1"
 ---
 apiVersion: apps/v1
 kind: StatefulSet

@@ -1,10 +1,7 @@
 #!/bin/sh
-# Bind as a directory's seeded user over both ports, from inside its OpenLDAP pod.
-#
 #   check_bind.sh <namespace> <server> <user>
 #
-# The user's password is its name. ldaps:// names the pod rather than localhost, because the
-# certificate is issued for the pod's names.
+# The user's password is its name. ldaps:// uses the pod's FQDN, the name the certificate carries.
 set -eu
 
 NAMESPACE="$1"

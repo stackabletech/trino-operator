@@ -1,10 +1,8 @@
-# The claim: a `deltaLake` TrinoCatalog backed by the Hive metastore and S3 can adopt an existing
-# Delta Lake table, read it, and delete rows from it, over S3 with and without TLS.
+# A `deltaLake` TrinoCatalog can register an existing Delta Lake table, read it and delete from it.
 dimensions:
-  # Every version. The Stackable images carry the fix for trinodb/trino#28885, so no version needs
+  # The Stackable images carry the fix for trinodb/trino#28885, so no version needs
   # `parquet.use-column-index=false`.
   - trino_version
-  # Newest only.
   - hive_version: last
   - s3_use_tls
 
@@ -15,15 +13,14 @@ tasks:
       - manifests: ../setup.yaml
       - manifests: s3.yaml
 
-  # Garage, with the `tls` SecretClass's certificate, serves S3 with and without TLS.
   - id: install-garage
     needs: [setup]
     timeout: 10m
     steps:
       - manifests: ../garage.yaml
-      # Legitimately imperative: a Delta Lake table is files in a bucket, and neither half of that
-      # is a Kubernetes object.
-      - run: ./upload_delta_table.sh {{ namespace }}
+      - run: >-
+          ./upload_delta_table.sh {{ namespace }} {{ consts.s3_region }}
+          {{ consts.s3_access_key }} {{ consts.s3_secret_key }}
 
   - id: install-postgres
     needs: [setup]

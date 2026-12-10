@@ -1,12 +1,5 @@
 #!/usr/bin/env python
-"""Check that Trino accepts the connections it should and refuses the ones it should not.
-
-The mode is an argument, so the dimensions are spelled out in one place.
-
-With TLS on, the plaintext port is probed as well. See each mode below for what is asserted.
-
-A failure says which check failed and what it expected.
-"""
+"""Check that Trino accepts the connections it should and refuses the ones it should not."""
 
 import argparse
 import sys
@@ -14,7 +7,7 @@ import sys
 import trino
 
 COORDINATOR = "trino-coordinator-default-headless.{namespace}.svc.cluster.local"
-TRUSTED_CA = "/stackable/trusted/ca.crt"  # mounted by secret-operator
+TRUSTED_CA = "/stackable/trusted/ca.crt"
 UNTRUSTED_CA = "/stackable/untrusted-cert.crt"  # a CA that signed nothing here
 QUERY = "SHOW CATALOGS"
 CERT_REJECTED = "CERTIFICATE_VERIFY_FAILED"
@@ -105,7 +98,7 @@ def main():
         return
 
     # With authentication on, Trino refuses to authenticate over HTTP at all: 403 "Authentication
-    # over HTTP is not enabled", even with correct credentials.
+    # over HTTP is not enabled".
     must_fail(
         "a query over plaintext 8080",
         plain(host),

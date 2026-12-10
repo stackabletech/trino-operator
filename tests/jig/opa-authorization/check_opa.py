@@ -478,7 +478,6 @@ class TestOpa:
                 if "impersonation" in test:
                     impersonation = test["impersonation"]
 
-                # could be optimized to not create a connection for every call (currently due to user impersonation)
                 connection = TestOpa.get_connection(
                     user, password, self.namespace, impersonation
                 )
@@ -521,9 +520,7 @@ class TestOpa:
 
 
 def main():
-    # Construct an argument parser
     all_args = argparse.ArgumentParser()
-    # Add arguments to the parser
     all_args.add_argument(
         "-n", "--namespace", required=True, help="Namespace the test is running in"
     )

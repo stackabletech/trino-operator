@@ -1,26 +1,5 @@
-# Coordinator-to-worker TLS, as far as the rendered config can show it.
-#
-# The *presence* of a key name proves less than it appears to:
-#
-#   internal-communication.shared-secret=${ENV:INTERNAL_SECRET}
-#
-# is a placeholder, so matching the key name says nothing about whether a secret exists, and
-# `internal-communication.https.truststore.key` matches a line whose value is the literal
-# `changeit`, the same in every deployment and incapable of being wrong.
-#
-# What *can* be wrong is the path. Point internal communication at `/stackable/server_tls`: the
-# client-facing material, and the coordinator and worker authenticate each other with the wrong
-# CA. That is the pair asserted here, and it is what distinguishes internal TLS from server TLS in
-# the rendered config at all.
-#
-# One document, because a `$jig/regex` matcher replaces the whole value and a value has room for one
-# matcher.
-#
-# The shared secret is deliberately not asserted here, by the same rule that chose the six vector
-# env vars: would anything else notice? The operator writes a fixed `${ENV:INTERNAL_SECRET}`
-# placeholder and the env var behind it is `optional: false`, so a missing secret stops the pod
-# starting, and a *wrong* one stops the worker registering, which the check in the scenario file
-# already catches. Asserting the placeholder would only restate that the operator has a template.
+# The keystore paths are what can be wrong: pointing at the server TLS material instead would have
+# coordinator and workers authenticate each other with the wrong CA.
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -1,9 +1,8 @@
 #!/usr/bin/env python
 # Usage: check_delta.py -c <coordinator host>
 #
-# Registers the uploaded Delta Lake table, reads it, deletes the rows of one value and reads again.
-# The delete commits a new version of the table to its `_delta_log` on S3, which the metastore only
-# locates, so the second read passes only if Trino can write the table as well as read it.
+# The delete commits a new table version to `_delta_log` on S3, so the read after it passes only if
+# Trino can write the table as well as read it.
 import argparse
 import sys
 import warnings

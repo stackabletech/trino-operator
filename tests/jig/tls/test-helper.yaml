@@ -1,8 +1,6 @@
 {% set tls = dimensions.client_security != "none" %}
 {% if facts.cluster.openshift %}
 ---
-# OpenShift only: the helper needs the privileged SCC. On any other cluster the Role would grant
-# nothing.
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
@@ -49,7 +47,7 @@ spec:
         app: trino-test-helper
     spec:
 {% if facts.cluster.openshift %}
-      serviceAccount: integration-tests-sa
+      serviceAccountName: integration-tests-sa
 {% endif %}
       securityContext:
         fsGroup: 1000
@@ -62,8 +60,7 @@ spec:
             - mountPath: "/stackable/trusted"
               name: server-tls-mount
       volumes:
-        # The CA the coordinator's certificate is signed by. Mounted rather than fetched so the
-        # client has a *correct* trust anchor to compare the deliberately wrong one against.
+        # The CA of the coordinator's certificate, which the shared helper does not mount.
         - name: server-tls-mount
           ephemeral:
             volumeClaimTemplate:

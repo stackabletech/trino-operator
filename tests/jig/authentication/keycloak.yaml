@@ -1,5 +1,3 @@
-# The OpenID Connect provider for the `oidc` AuthenticationClass, with one user, `test`, and the
-# client Trino logs in with. It uses the `tls` SecretClass, whose CA Trino and the test helper trust.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

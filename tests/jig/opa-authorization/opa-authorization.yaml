@@ -1,14 +1,9 @@
-# The claim: Trino asks OPA for every authorization decision, and the Stackable Trino rules turn the
-# policies in trino_policies.rego into the right answer for each operation, from catalog visibility
-# down to row filters and column masks. check_opa.py holds the queries and the answer expected for
-# each user. The last check stops the cluster, because a worker's graceful shutdown needs OPA to allow
-# it too.
+# The Stackable Trino rules turn trino_policies.rego into the right decision for each operation.
 #
-# There is no Keycloak and no user-info fetcher. The policies' group rules name only `users` and
-# `banned-group`, so no decision checked here would depend on groups a user-info fetcher adds.
+# No user-info fetcher: the policies' group rules name only `users` and `banned-group`, which no
+# decision checked here depends on.
 dimensions:
   - trino_version
-  # Newest only.
   - hive_version: last
 
 tasks:
@@ -17,7 +12,6 @@ tasks:
     steps:
       - manifests: ../setup.yaml
 
-  # Garage is the suite's S3 store.
   - id: install-garage
     needs: [setup]
     timeout: 10m
@@ -71,10 +65,8 @@ tasks:
           pod: trino-test-helper-0
           args: ["-n", "{{ namespace }}"]
 
-  # The worker's preStop hook asks Trino to shut down gracefully, which is an authorization
-  # decision like any other. The log line is the only trace of it, and it lasts only while the pod
-  # is terminating, gracefulShutdownTimeout plus Trino's grace periods. Trino puts colour into its
-  # log where TERM is set, as on OpenShift, which jig strips before matching.
+  # A worker's graceful shutdown is an authorization decision too. The log line is its only trace,
+  # and only while the pod is terminating.
   - id: graceful-shutdown
     needs: [check-opa]
     timeout: 5m

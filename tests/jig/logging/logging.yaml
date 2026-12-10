@@ -1,15 +1,7 @@
-# Checks that Trino log output reaches a Vector aggregator in the expected shape, for automatic and
-# custom log configuration, on both roles. The aggregator's Vector config filters events per pod and
-# container, and the python check asserts every one of those counters moved.
-#
-# Trino's version of this is the two-role case: coordinator and worker × automatic and custom log
-# config is four StatefulSets and four distinct (ROLE_NAME, ROLE_GROUP_NAME) pairs, where ZooKeeper's
-# has one role and two groups. That is the reason to run it: the sidecar assertions ZooKeeper's
-# `logging` owns are a 1×2 claim there and a 2×2 claim here.
+# Trino's logs reach a Vector aggregator, attributed to the right role and rolegroup, for automatic
+# and custom log configuration.
 
-# The four pods the Vector sidecar has to attribute correctly: two roles x two rolegroups. It is a
-# table rather than four blocks because the claim under test is precisely that these four pairs are
-# *distinct*, and four near-identical copies is what gets that wrong.
+# Two roles x two rolegroups, so a wrong role is caught as well as a wrong rolegroup.
 consts:
   sidecars:
     - {role: coordinator, group: automatic-log-config}
@@ -18,16 +10,10 @@ consts:
     - {role: worker, group: custom-log-config, custom: true}
 
 dimensions:
-  # All three versions. Unlike `listener`, cross-version coverage is defensible
-  # here: what is under test is whether the Vector agent can parse what this Trino version writes,
-  # and the log format is a product artefact rather than operator behaviour.
+  # Every version, because the log format Vector parses is Trino's.
   - trino_version
 
 tasks:
-
-  - id: rbac
-    steps:
-      - manifests: rbac.yaml
 
   - id: install-vector-aggregator
     timeout: 10m
@@ -37,12 +23,7 @@ tasks:
           chart: vector
           repo: https://helm.vector.dev
           version: "0.58.0"
-          # Rendered like a manifest, so the external-aggregator conditional lives in the values
-          # file where it reads as YAML, rather than as four --set flags spliced into a shell
-          # continuation. jig pipes it to helm on stdin; nothing is written to disk.
           values: vector-aggregator-values.yaml
-      # `helm:` never waits: the assertion below is what waits, so there is one deadline and one
-      # error message rather than two that can disagree.
       - manifests: vector-aggregator-assert.yaml
 
   - id: prepared-logs
@@ -51,23 +32,20 @@ tasks:
 
   - id: install-trino
     needs: [install-vector-aggregator, prepared-logs]
-    # Trino is slow to start and the image is large.
     timeout: 20m
     steps:
       - manifests: trino.yaml
 
   - id: test-helper
-    needs: [install-trino, rbac]
+    needs: [install-trino]
     timeout: 5m
     steps:
-      - manifests: test-helper.yaml
+      - manifests: ../test-helper.yaml
 
   - id: check-log-aggregation
     needs: [test-helper]
     timeout: 5m
     steps:
-      # `check:`, not `run:`. The counters are what the test is waiting for: Trino has started and
-      # the agent has connected, but a log line still has to be written, tailed, shipped and counted.
       - check:
           program: test_log_aggregation.py
           pod: trino-test-helper-0

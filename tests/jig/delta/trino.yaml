@@ -12,8 +12,6 @@ spec:
       s3:
         reference: delta
   configOverrides:
-    # The DELETE passes without `delta.enable-non-concurrent-writes`.
-    # Needed for system.register_table, which adopts the files uploaded to the bucket.
     delta.register-table-procedure.enabled: "true"
 ---
 apiVersion: authentication.stackable.tech/v1alpha1

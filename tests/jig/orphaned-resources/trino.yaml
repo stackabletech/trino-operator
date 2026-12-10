@@ -1,6 +1,4 @@
 ---
-# Two roles, two rolegroups each. `remove` is the one task 3 deletes; `default` is the control that
-# has to survive it.
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
 metadata:
@@ -13,8 +11,6 @@ spec:
     productVersion: "{{ dimensions.trino_version.version }}"
     pullPolicy: IfNotPresent
   clusterConfig:
-    # Matches no catalogs on purpose: this case is about rolegroup lifecycle, so Trino needs no Hive,
-    # no OPA and no object store to stand up.
     catalogLabelSelector: {}
   coordinators:
     config:
@@ -39,8 +35,7 @@ spec:
           max: "{{ consts.trino_cpu_max }}"
         memory:
           limit: "{{ consts.trino_memory }}"
-      # Without it the workers take their full graceful-shutdown period to go when the rolegroup is
-      # removed.
+      # Short, so removed workers do not wait out the default graceful shutdown.
       gracefulShutdownTimeout: 5s
       logging:
         enableVectorAgent: false
@@ -89,9 +84,8 @@ metadata:
 status:
   readyReplicas: 1
   replicas: 1
-#
-# Everything `trino-without-remove.yaml` asserts absent is first shown here under the same name, so
-# an absent check cannot pass because the object never existed.
+# Everything trino-without-remove.yaml asserts absent, so absence cannot pass for an object that
+# never existed.
 {%- for role in ["coordinator", "worker"] %}
 ---
 apiVersion: v1

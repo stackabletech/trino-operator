@@ -1,10 +1,3 @@
-# Hive's metastore backend, and the database smoke's PostgreSQL catalogs read. A plain StatefulSet
-# on the official image rather than the Bitnami chart: Bitnami pruned its image tags, so the chart
-# only ran with the frozen `bitnamilegacy/*` images, and installing it needed charts.bitnami.com
-# from wherever jig runs. Everything here is pulled by the node.
-#
-# Named `postgresql` with a `postgresql` Service, as the chart did, so the HiveClusters, the
-# TrinoCatalogs and postgres-assert.yaml are unchanged.
 apiVersion: v1
 kind: Secret
 metadata:
@@ -44,10 +37,9 @@ spec:
       containers:
         - name: postgresql
           image: docker.io/library/postgres:15.15
-          # md5 rather than the default scram-sha-256, for both the stored password and pg_hba:
-          # Hive 3.1.3 ships a PostgreSQL JDBC driver too old for SCRAM. The flag has to be on the
-          # command line because the entrypoint sets the password on a temporary server started
-          # with these arguments, before any config file exists.
+          # md5 rather than scram-sha-256, because Hive 3.1.3 ships a JDBC driver too old for SCRAM.
+          # On the command line, because the entrypoint sets the password on a temporary server
+          # started with these arguments, before any config file exists.
           args: ["-c", "password_encryption=md5"]
           env:
             - name: POSTGRES_HOST_AUTH_METHOD
@@ -64,15 +56,14 @@ spec:
                 secretKeyRef:
                   name: postgres-credentials
                   key: password
-            # A subdirectory of the mount, so initdb creates it owned by whichever user runs the
-            # container. On OpenShift that is an arbitrary UID that does not own the mount itself.
+            # A subdirectory, so initdb creates it owned by OpenShift's arbitrary UID, which does
+            # not own the mount itself.
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           ports:
             - name: postgresql
               containerPort: 5432
-          # Over TCP, so it only passes once the real server is up: the entrypoint's temporary
-          # server for initialisation listens on the Unix socket alone.
+          # Over TCP, because the entrypoint's temporary server listens on the Unix socket only.
           readinessProbe:
             exec:
               command: ["pg_isready", "--host=127.0.0.1", "--username=hive", "--dbname=hive"]
@@ -80,8 +71,6 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
-          # The LimitRange in setup.yaml requires requests and limits on every container, memory
-          # limit equal to request, CPU limit at most 5x request. It idles at about 20Mi.
           resources:
             requests:
               cpu: 200m
@@ -89,7 +78,6 @@ spec:
             limits:
               cpu: "1"
               memory: 256Mi
-      # The data lives as long as the test namespace and no case restarts the database.
       volumes:
         - name: data
           emptyDir:

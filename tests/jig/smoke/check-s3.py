@@ -11,9 +11,6 @@ warnings.simplefilter("ignore")
 
 
 def get_connection(username, password, coordinator):
-    # If you want to debug this locally use
-    # kubectl -n <namespace> port-forward svc/trino-coordinator-default 8443
-    # host = '127.0.0.1'
     conn = trino.dbapi.connect(
         host=coordinator,
         port=8443,
@@ -34,9 +31,7 @@ def run_query(connection, query):
 
 
 if __name__ == "__main__":
-    # Construct an argument parser
     all_args = argparse.ArgumentParser()
-    # Add arguments to the parser
     all_args.add_argument(
         "-c",
         "--coordinator",
@@ -60,7 +55,6 @@ if __name__ == "__main__":
     )[0][0]
     print(f'[INFO] Testing against Trino version "{trino_version}"')
 
-    # Strip SDP release suffix from the version string
     trino_product_version = re.split(r"-stackable", trino_version, maxsplit=1)[0]
 
     assert len(trino_product_version) >= 3
@@ -145,9 +139,7 @@ FROM hive.s3.taxi_data
     )
 
     print("[INFO] Testing Iceberg")
-    run_query(
-        connection, "DROP TABLE IF EXISTS iceberg.s3.taxi_data_copy_iceberg"
-    )  # Clean up table to don't fail an second run
+    run_query(connection, "DROP TABLE IF EXISTS iceberg.s3.taxi_data_copy_iceberg")
     assert (
         run_query(
             connection,
@@ -159,7 +151,6 @@ AS SELECT * FROM hive.s3.taxi_data
         )[0][0]
         == 5000
     )
-    # Check current count
     assert (
         run_query(connection, "SELECT COUNT(*) FROM iceberg.s3.taxi_data_copy_iceberg")[
             0
@@ -196,7 +187,6 @@ AS SELECT * FROM hive.s3.taxi_data
         == 5000
     )
 
-    # Check current count
     assert (
         run_query(connection, "SELECT COUNT(*) FROM iceberg.s3.taxi_data_copy_iceberg")[
             0
@@ -231,7 +221,6 @@ AS SELECT * FROM hive.s3.taxi_data
             "[INFO] Skipping the Iceberg tests reading versioned tables for trino version 377 as it does not support versioned tables"
         )
     else:
-        # Check count for first snapshot
         first_snapshot = run_query(
             connection,
             'select snapshot_id from iceberg.s3."taxi_data_copy_iceberg$snapshots" order by committed_at limit 1',
@@ -244,12 +233,10 @@ AS SELECT * FROM hive.s3.taxi_data
             == 5000
         )
 
-    # Compact files
     run_query(
         connection, "ALTER TABLE iceberg.s3.taxi_data_copy_iceberg EXECUTE optimize"
     )
 
-    # Check current count
     assert (
         run_query(connection, "SELECT COUNT(*) FROM iceberg.s3.taxi_data_copy_iceberg")[
             0
@@ -276,11 +263,8 @@ AS SELECT * FROM hive.s3.taxi_data
             'SELECT COUNT(*) FROM iceberg.s3."taxi_data_copy_iceberg$files"',
         )[0][0]
         == 12
-    )  # Compaction yeah :)
+    )
 
-    # Test could be improved by also testing update and deletes
-
-    # Test postgres connection(s)
     for catalog in ["postgresql", "postgresqlgeneric"]:
         run_query(connection, f"SHOW SCHEMAS IN {catalog}")
         run_query(connection, f"CREATE SCHEMA IF NOT EXISTS {catalog}.tpch")

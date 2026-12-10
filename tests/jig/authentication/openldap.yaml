@@ -1,5 +1,4 @@
-# Two directories, each with one user, so the case can tell the two LDAP AuthenticationClasses
-# apart: a user exists in only one of them. Each is seeded at first start.
+# Each user exists in only one directory, so a login shows which AuthenticationClass Trino used.
 #
 # With LDAP_CUSTOM_LDIF_DIR set the image creates nothing of its own, so the base entry is here too.
 ---

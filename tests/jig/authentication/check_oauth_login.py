@@ -1,11 +1,7 @@
 #!/usr/bin/env python
-# Walk the OpenID Connect login to Trino's web UI as a browser would.
-#
 #   check_oauth_login.py <Trino UI URL>
 #
-# Expects the UI to redirect to Keycloak's login form, posts the `test` user's credentials to it,
-# and passes when Keycloak redirects back to the UI. Certificates are verified against
-# REQUESTS_CA_BUNDLE.
+# Logs in to the web UI through Keycloak's login form and passes when it ends up back at the UI.
 import sys
 
 import requests
@@ -13,6 +9,7 @@ from bs4 import BeautifulSoup
 
 login_url = sys.argv[1]
 session = requests.Session()
+session.verify = "/stackable/tls/ca.crt"
 
 result = session.get(login_url, timeout=30)
 result.raise_for_status()

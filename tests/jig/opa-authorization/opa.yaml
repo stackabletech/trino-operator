@@ -1,5 +1,3 @@
-# OPA with two bundles: the Trino rules the Stackable Data Platform ships, and the policies those
-# rules read, which are what this case tests.
 apiVersion: secrets.stackable.tech/v1alpha1
 kind: SecretClass
 metadata:

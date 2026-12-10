@@ -11,8 +11,6 @@ spec:
     productVersion: "{{ dimensions.trino_version.version }}"
     pullPolicy: IfNotPresent
   clusterConfig:
-    # No catalogs: this case is about the cluster's lifecycle, so Trino needs nothing to connect to
-    # in order to stand up.
     catalogLabelSelector: {}
   coordinators:
     config:
@@ -35,8 +33,7 @@ spec:
           max: "{{ consts.trino_cpu_max }}"
         memory:
           limit: "{{ consts.trino_memory }}"
-      # Without it the stop below waits out the worker's full graceful-shutdown period, which is
-      # minutes of doing nothing.
+      # Short, so stopping does not wait out the default graceful shutdown.
       gracefulShutdownTimeout: 5s
       logging:
         enableVectorAgent: false

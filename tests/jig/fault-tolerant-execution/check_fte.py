@@ -1,9 +1,8 @@
 #!/usr/bin/env python
 # Usage: check_fte.py -c <coordinator host>
 #
-# Passes when a query with a shuffle (a join and an aggregation over tpch) returns the right rows and
-# the coordinator ran it under the TASK retry policy. `retry_policy` is not a session property, so
-# the policy is read from the query's info on the REST API.
+# The retry policy comes from the query's info on the REST API, which says what the query ran under
+# rather than what the client asked for.
 import argparse
 import sys
 import warnings

@@ -1,6 +1,3 @@
-# The coordinator is asserted alongside the worker deliberately: scaling one rolegroup must not
-# disturb the other, and a scale that restarted the coordinator would still leave the worker count
-# right.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

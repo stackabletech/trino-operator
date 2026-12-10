@@ -1,9 +1,6 @@
 ---
-# Rendered as a Tera template by the `helm:` step that names it, then piped to helm on stdin.
-#
-# One filter per (pod, container) the test expects to hear from. The check asserts every one of
-# these counters moved, so a filter here that never matches fails the test, which is what makes
-# the sidecar's ROLE_GROUP_NAME assertions in trino.yaml load-bearing rather than decorative.
+# One filter per (pod, container) the test expects to hear from. The check requires every filter
+# to have seen events, so a pod or container sending under the wrong name fails it.
 role: Aggregator
 service:
   ports:
@@ -30,8 +27,6 @@ customConfig:
       inputs: [vector]
       condition: is_null(.errors)
 
-    # Coordinator, automatic log config. Five containers: the password-file-updater is only here
-    # because the CR declares authentication, which is the only reason this test declares it.
     filteredAutomaticLogConfigCoordinatorContainerdebug:
       type: filter
       inputs: [validEvents]
@@ -63,8 +58,6 @@ customConfig:
         .pod == "test-trino-coordinator-automatic-log-config-0" &&
         .container == "prepare"
 
-    # Worker, automatic log config. No password-file-updater: authentication is a coordinator
-    # concern, so the container set differs by role and that difference is part of the claim.
     filteredAutomaticLogConfigWorkerContainerdebug:
       type: filter
       inputs: [validEvents]
@@ -90,7 +83,6 @@ customConfig:
         .pod == "test-trino-worker-automatic-log-config-0" &&
         .container == "prepare"
 
-    # Coordinator, custom log config.
     filteredCustomLogConfigCoordinatorContainerdebug:
       type: filter
       inputs: [validEvents]
@@ -122,7 +114,6 @@ customConfig:
         .pod == "test-trino-coordinator-custom-log-config-0" &&
         .container == "prepare"
 
-    # Worker, custom log config.
     filteredCustomLogConfigWorkerContainerdebug:
       type: filter
       inputs: [validEvents]
@@ -148,8 +139,7 @@ customConfig:
         .pod == "test-trino-worker-custom-log-config-0" &&
         .container == "prepare"
 
-    # The other half of the check: this one has to stay at zero. `prepared-logs` feeds malformed
-    # events in on purpose, and the agent is supposed to drop them before they get here.
+    # Has to stay at zero: the agent drops the malformed events `prepared-logs` feeds in.
     filteredInvalidEvents:
       type: filter
       inputs: [vector]
@@ -162,10 +152,8 @@ customConfig:
     test:
       inputs: [filtered*]
       type: blackhole
-    # Every event the agents send, so the aggregator's log shows which pod and container names
-    # arrived when a `filtered*` counter stays at zero. A failed CI run cannot be repeated with it
-    # switched on, so it stays on at the price of the log volume. `drop_newest`, so a stalled
-    # stdout cannot fail the test.
+    # So the aggregator's log shows which pod and container names arrived when a counter stays at
+    # zero. `drop_newest`, so a stalled stdout cannot fail the test.
     stdout:
       inputs: [vector]
       type: console
@@ -174,8 +162,7 @@ customConfig:
       buffer:
         when_full: drop_newest
 {%- if env.VECTOR_AGGREGATOR %}
-    # Forward everything on to an aggregator outside the run, when one is configured. `drop_newest`
-    # so back pressure from it cannot fail a test that is not about it.
+    # `drop_newest`, so back pressure from an external aggregator cannot fail the test.
     aggregator:
       inputs: [vector]
       type: vector

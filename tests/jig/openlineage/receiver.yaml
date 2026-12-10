@@ -1,13 +1,8 @@
-# A stand-in for an OpenLineage backend such as Marquez: nginx accepts the HTTP transport's
-# `POST /api/v1/lineage` and keeps every request body as a file under /tmp/lineage/, which
-# `check_lineage.sh` reads.
-#
-# nginx discards the body on a `return`, so the lineage location sets `client_body_in_file_only` and
-# proxies to a local sink, which makes nginx write the body to a file it does not clean up.
+# A stand-in OpenLineage backend that keeps every request body under /tmp/lineage/ for
+# check_lineage.sh. nginx discards the body on a `return`, so the lineage location proxies to a local
+# sink with `client_body_in_file_only`, which keeps the body as a file.
 {%- if dimensions.openlineage_use_tls %}
 ---
-# Suffixed with the namespace because a SecretClass is cluster-scoped and combinations run in
-# parallel.
 apiVersion: secrets.stackable.tech/v1alpha1
 kind: SecretClass
 metadata:
@@ -55,8 +50,7 @@ data:
 
         location = /api/v1/lineage {
 {%- if dimensions.openlineage_use_auth %}
-          # Without the token nginx answers 401 and keeps no body, so `check_lineage.sh` only
-          # passes if the coordinator authenticated.
+          # A 401 keeps no body, so check_lineage.sh only passes if the coordinator authenticated.
           if ($http_authorization != "Bearer openlineage-test-token") { return 401; }
 {%- endif %}
           client_body_in_file_only on;
@@ -68,7 +62,7 @@ data:
       }
     }
 ---
-# A StatefulSet rather than a Deployment, for a pod name `check-lineage` can run in.
+# A StatefulSet, for a fixed pod name check-lineage can run in.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -87,8 +81,7 @@ spec:
         app: openlineage-receiver
     spec:
 {%- if not facts.cluster.openshift %}
-      # Makes the emptyDir writable for the nginx-unprivileged group. On OpenShift the SCC assigns an
-      # fsGroup from the project's range instead.
+      # The nginx-unprivileged group. On OpenShift the SCC assigns one.
       securityContext:
         fsGroup: 101
 {%- endif %}
@@ -127,8 +120,6 @@ spec:
               metadata:
                 annotations:
                   secrets.stackable.tech/class: openlineage-tls-{{ namespace }}
-                  # Puts the Service's FQDN into the certificate, which is the host the coordinator
-                  # dials.
                   secrets.stackable.tech/scope: service=openlineage-receiver
                   secrets.stackable.tech/format: tls-pem
               spec:

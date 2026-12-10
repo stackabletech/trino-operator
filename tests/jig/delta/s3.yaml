@@ -1,14 +1,11 @@
-# Trino and Hive reach Garage through this connection, over nginx's TLS or straight to Garage,
-# depending on `s3_use_tls`. The credentials are the shared ones from setup.yaml.
 apiVersion: s3.stackable.tech/v1alpha1
 kind: S3Connection
 metadata:
   name: delta
 spec:
   host: garage.{{ namespace }}.svc.cluster.local
-  # Has to match `s3_region` in garage.yaml.
   region:
-    name: region-1
+    name: "{{ consts.s3_region }}"
   accessStyle: Path
   credentials:
     secretClass: s3-{{ namespace }}

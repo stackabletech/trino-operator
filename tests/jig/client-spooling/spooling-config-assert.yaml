@@ -1,9 +1,5 @@
-# What the operator renders from `clientProtocol.spooling`. The query and the bucket listing alone
-# would not show where the configuration went wrong.
-#
-# Coordinator and workers have to agree on the spooling location and on the key that signs segment
-# URIs, because workers write segments the coordinator hands out. So both rolegroups get the same
-# file and both read the key from the same Secret.
+# Workers write the segments the coordinator hands out, so both roles need the same spooling
+# location and the same signing key.
 {%- for role in ["coordinator", "worker"] %}
 ---
 apiVersion: v1
@@ -24,7 +20,7 @@ data:
     s3.aws-secret-key=${file\:UTF-8\:/stackable/secrets/s3-{{ namespace }}/secretKey}
     s3.endpoint=https\://garage.{{ namespace }}.svc.cluster.local\:9000/
     s3.path-style-access=true
-    s3.region=region-1
+    s3.region={{ consts.s3_region }}
     spooling-manager.name=filesystem
 ---
 apiVersion: apps/v1
