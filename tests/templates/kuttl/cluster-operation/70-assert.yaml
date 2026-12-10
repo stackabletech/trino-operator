@@ -25,5 +25,3 @@ status:
       status: "False"
     - type: Stopped
       status: "False"
-    - type: Synced
-      status: "True"

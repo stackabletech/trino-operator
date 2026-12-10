@@ -4,13 +4,12 @@ use snafu::{ResultExt, Snafu};
 use stackable_operator::{
     client::Client,
     k8s_openapi::api::apps::v1::StatefulSet,
-    logging::controller::ReconcilerError,
+    kube::{core::DeserializeGuard, runtime::reflector::Lookup},
     status::condition::{
-        ClusterCondition, ClusterConditionStatus, ClusterConditionType, HasStatusCondition,
-        compute_conditions, operations::ClusterOperationsConditionBuilder,
-        reconcile::ReconcileConditionBuilder, statefulset::StatefulSetConditionBuilder,
+        ClusterCondition, ClusterConditionStatus, compute_conditions,
+        operations::ClusterOperationsConditionBuilder, statefulset::StatefulSetConditionBuilder,
     },
-    v2::cluster_resources::list_deployed_cluster_resources,
+    v2::{cluster_resources::list_deployed_cluster_resources, cluster_status},
 };
 use strum::{EnumDiscriminants, IntoStaticStr};
 
@@ -27,14 +26,38 @@ pub enum Error {
     ApplyStatus {
         source: stackable_operator::client::Error,
     },
-
-    #[snafu(display("failed to update the status after a failed reconciliation"))]
-    PatchStatus {
-        source: stackable_operator::client::Error,
-    },
 }
 
 type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// Patches the conditions in the status of the [`v1alpha1::TrinoCluster`] after a reconciliation
+/// failed.
+///
+/// All other status fields are not part of the patch and keep their values. There are no applied
+/// resources, so the deployed StatefulSets are listed instead.
+///
+/// `observedGeneration` is not changed, so that a value lower than `metadata.generation` shows
+/// that the current spec is not applied.
+///
+/// The error is not part of the status. The controller publishes it as a Kubernetes Event.
+///
+/// `trino` may be invalid, i.e. it could not be deserialized. The status is updated in this case
+/// as well.
+pub async fn update_status_after_error(
+    client: &Client,
+    trino: &DeserializeGuard<v1alpha1::TrinoCluster>,
+) {
+    let stateful_sets = list_deployed_stateful_sets(client, trino).await;
+    let sts_cond_builder = build_stateful_set_condition_builder(stateful_sets);
+
+    cluster_status::update_status_after_error(
+        client,
+        &trino.0,
+        |trino| &trino.spec.cluster_operation,
+        &[&sts_cond_builder],
+    )
+    .await;
+}
 
 /// Computes the cluster status from the applied resources and patches it onto the
 /// [`v1alpha1::TrinoCluster`].
@@ -61,16 +84,11 @@ pub async fn update_status(
     Ok(())
 }
 
-/// Patches the conditions and `observedGeneration` in the status of the
-/// [`v1alpha1::TrinoCluster`] after a reconciliation failed with the given error.
-///
-/// All other status fields are not part of the patch and keep their values. There are no applied
-/// resources, so the deployed StatefulSets are listed instead.
-pub async fn update_status_after_error(
+/// Lists the deployed StatefulSets of the cluster, or returns `None` if they could not be listed.
+async fn list_deployed_stateful_sets(
     client: &Client,
-    trino: &v1alpha1::TrinoCluster,
-    error: &impl ReconcilerError,
-) -> Result<()> {
+    trino: &impl Lookup,
+) -> Option<Vec<StatefulSet>> {
     let deployed = list_deployed_cluster_resources::<StatefulSet>(
         client,
         &PRODUCT_NAME,
@@ -80,7 +98,7 @@ pub async fn update_status_after_error(
     )
     .await;
 
-    let stateful_sets = match deployed {
+    match deployed {
         Ok(stateful_sets) => Some(stateful_sets),
         // The status should still be updated, so the error is only logged.
         Err(error) => {
@@ -90,53 +108,35 @@ pub async fn update_status_after_error(
             );
             None
         }
-    };
-
-    let conditions = build_cluster_conditions_after_error(trino, stateful_sets, error);
-    let observed_generation = trino.metadata.generation;
-
-    let previous_observed_generation = trino
-        .status
-        .as_ref()
-        .and_then(|status| status.observed_generation);
-
-    if trino.conditions() != conditions || previous_observed_generation != observed_generation {
-        client
-            .merge_patch_status(
-                trino,
-                &build_status_patch_after_error(&conditions, observed_generation),
-            )
-            .await
-            .context(PatchStatusSnafu)?;
     }
-
-    Ok(())
 }
 
-/// Computes the cluster status after a successful reconciliation.
 fn build_status(
     trino: &v1alpha1::TrinoCluster,
     stateful_sets: Vec<StatefulSet>,
 ) -> v1alpha1::TrinoClusterStatus {
-    // While the reconciliation is paused, it succeeds without applying the spec.
-    let reconcile_cond_builder = if trino.spec.cluster_operation.reconciliation_paused {
-        ReconcileConditionBuilder::reconciliation_paused()
-    } else {
-        ReconcileConditionBuilder::synced()
-    };
-
     v1alpha1::TrinoClusterStatus {
-        conditions: build_cluster_conditions(trino, Some(stateful_sets), &reconcile_cond_builder),
+        conditions: build_cluster_conditions(trino, Some(stateful_sets)),
         observed_generation: trino.metadata.generation,
     }
 }
 
-/// Computes the conditions of the cluster.
 fn build_cluster_conditions(
     trino: &v1alpha1::TrinoCluster,
     stateful_sets: Option<Vec<StatefulSet>>,
-    reconcile_cond_builder: &ReconcileConditionBuilder,
 ) -> Vec<ClusterCondition> {
+    let sts_cond_builder = build_stateful_set_condition_builder(stateful_sets);
+
+    let cluster_operation_cond_builder =
+        ClusterOperationsConditionBuilder::new(&trino.spec.cluster_operation);
+
+    compute_conditions(trino, &[&sts_cond_builder, &cluster_operation_cond_builder])
+}
+
+/// `stateful_sets` is `None` if they could not be listed.
+fn build_stateful_set_condition_builder(
+    stateful_sets: Option<Vec<StatefulSet>>,
+) -> StatefulSetConditionBuilder {
     let mut sts_cond_builder = StatefulSetConditionBuilder::default();
     match stateful_sets {
         Some(stateful_sets) => {
@@ -146,70 +146,19 @@ fn build_cluster_conditions(
                 sts_cond_builder.add(stateful_set);
             }
         }
-        // The StatefulSets could not be listed.
         None => sts_cond_builder.set_availability_if_empty(ClusterConditionStatus::Unknown),
     }
 
-    let cluster_operation_cond_builder =
-        ClusterOperationsConditionBuilder::new(&trino.spec.cluster_operation);
-
-    compute_conditions(
-        trino,
-        &[
-            &sts_cond_builder,
-            &cluster_operation_cond_builder,
-            reconcile_cond_builder,
-        ],
-    )
-}
-
-/// Computes the conditions of the cluster after a reconciliation failed with the given error.
-///
-/// The `Stopped` condition keeps its previous value. It is derived from the cluster spec, which
-/// was not applied, so the previous value still describes what is deployed.
-fn build_cluster_conditions_after_error(
-    trino: &v1alpha1::TrinoCluster,
-    stateful_sets: Option<Vec<StatefulSet>>,
-    error: &impl ReconcilerError,
-) -> Vec<ClusterCondition> {
-    let previous_stopped = trino
-        .conditions()
-        .into_iter()
-        .find(|condition| condition.type_ == ClusterConditionType::Stopped);
-
-    build_cluster_conditions(
-        trino,
-        stateful_sets,
-        &ReconcileConditionBuilder::not_synced(error),
-    )
-    .into_iter()
-    .filter_map(|condition| {
-        if condition.type_ == ClusterConditionType::Stopped {
-            previous_stopped.clone()
-        } else {
-            Some(condition)
-        }
-    })
-    .collect()
-}
-
-/// Builds the JSON merge patch for the status after a failed reconciliation. Only the conditions
-/// and `observedGeneration` can be determined in this case and all other status fields keep their
-/// values.
-fn build_status_patch_after_error(
-    conditions: &[ClusterCondition],
-    observed_generation: Option<i64>,
-) -> serde_json::Value {
-    serde_json::json!({
-        "conditions": conditions,
-        "observedGeneration": observed_generation,
-    })
+    sts_cond_builder
 }
 
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use stackable_operator::k8s_openapi::api::apps::v1::{StatefulSetSpec, StatefulSetStatus};
+    use stackable_operator::{
+        k8s_openapi::api::apps::v1::{StatefulSetSpec, StatefulSetStatus},
+        status::condition::ClusterConditionType,
+    };
 
     use super::*;
 
@@ -218,33 +167,6 @@ mod tests {
         let mut trino = crate::controller::minimal_trino();
         trino.metadata.generation = Some(generation);
         trino
-    }
-
-    #[derive(Debug, EnumDiscriminants, Snafu)]
-    #[strum_discriminants(derive(IntoStaticStr))]
-    enum ReconcileError {
-        #[snafu(display("failed to dereference resources"))]
-        Dereference,
-    }
-
-    impl ReconcilerError for ReconcileError {
-        fn category(&self) -> &'static str {
-            ReconcileErrorDiscriminants::from(self).into()
-        }
-    }
-
-    fn build_synced_cluster_conditions(
-        trino: &v1alpha1::TrinoCluster,
-        stateful_sets: Option<Vec<StatefulSet>>,
-    ) -> Vec<ClusterCondition> {
-        build_cluster_conditions(trino, stateful_sets, &ReconcileConditionBuilder::synced())
-    }
-
-    fn build_not_synced_cluster_conditions(
-        trino: &v1alpha1::TrinoCluster,
-        stateful_sets: Option<Vec<StatefulSet>>,
-    ) -> Vec<ClusterCondition> {
-        build_cluster_conditions_after_error(trino, stateful_sets, &ReconcileError::Dereference)
     }
 
     fn stateful_set(replicas: i32, available_replicas: i32) -> StatefulSet {
@@ -301,7 +223,7 @@ mod tests {
         #[case] stateful_sets: Option<Vec<StatefulSet>>,
         #[case] expected_status: ClusterConditionStatus,
     ) {
-        let conditions = build_synced_cluster_conditions(&trino(1), stateful_sets);
+        let conditions = build_cluster_conditions(&trino(1), stateful_sets);
 
         assert_eq!(
             expected_status,
@@ -314,123 +236,11 @@ mod tests {
         let mut trino = trino(1);
         trino.spec.cluster_operation.reconciliation_paused = true;
 
-        let conditions = build_synced_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)]));
+        let conditions = build_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)]));
 
         assert_eq!(
             ClusterConditionStatus::True,
             condition(&conditions, ClusterConditionType::ReconciliationPaused).status
         );
-    }
-
-    #[test]
-    fn successful_reconciliation_is_synced() {
-        let conditions = build_synced_cluster_conditions(&trino(1), Some(vec![stateful_set(1, 1)]));
-
-        let synced = condition(&conditions, ClusterConditionType::Synced);
-        assert_eq!(ClusterConditionStatus::True, synced.status);
-        assert_eq!(None, synced.reason);
-    }
-
-    #[test]
-    fn paused_reconciliation_is_not_synced() {
-        let mut trino = trino(1);
-        trino.spec.cluster_operation.reconciliation_paused = true;
-
-        let status = build_status(&trino, vec![stateful_set(1, 1)]);
-
-        let synced = condition(&status.conditions, ClusterConditionType::Synced);
-        assert_eq!(ClusterConditionStatus::False, synced.status);
-        assert_eq!(Some("ReconciliationPaused"), synced.reason.as_deref());
-        assert_eq!(Some(1), status.observed_generation);
-    }
-
-    #[test]
-    fn failed_reconciliation_is_not_synced() {
-        let conditions =
-            build_not_synced_cluster_conditions(&trino(1), Some(vec![stateful_set(1, 1)]));
-
-        let synced = condition(&conditions, ClusterConditionType::Synced);
-        assert_eq!(ClusterConditionStatus::False, synced.status);
-        assert_eq!(Some("Dereference"), synced.reason.as_deref());
-        assert_eq!(
-            Some("failed to dereference resources"),
-            synced.message.as_deref()
-        );
-        // The Pods are still running.
-        assert_eq!(
-            ClusterConditionStatus::True,
-            condition(&conditions, ClusterConditionType::Available).status
-        );
-    }
-
-    /// The cluster spec was not applied, so a changed `stopped` flag did not take effect.
-    #[rstest]
-    #[case::not_stopped(false, ClusterConditionStatus::False)]
-    #[case::not_started(true, ClusterConditionStatus::True)]
-    fn failed_reconciliation_keeps_the_stopped_condition(
-        #[case] previously_stopped: bool,
-        #[case] expected_status: ClusterConditionStatus,
-    ) {
-        let mut trino = trino(1);
-        trino.spec.cluster_operation.stopped = previously_stopped;
-        trino.status = Some(build_status(&trino, vec![stateful_set(1, 1)]));
-        trino.spec.cluster_operation.stopped = !previously_stopped;
-
-        let conditions =
-            build_not_synced_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)]));
-
-        assert_eq!(
-            expected_status,
-            condition(&conditions, ClusterConditionType::Stopped).status
-        );
-    }
-
-    /// Nothing was applied yet, so it is not known whether the cluster is stopped.
-    #[test]
-    fn failed_first_reconciliation_has_no_stopped_condition() {
-        let conditions =
-            build_not_synced_cluster_conditions(&trino(1), Some(vec![stateful_set(1, 1)]));
-
-        assert!(
-            !conditions
-                .iter()
-                .any(|condition| condition.type_ == ClusterConditionType::Stopped)
-        );
-    }
-
-    #[test]
-    fn conditions_are_unchanged_if_the_reconciliation_fails_again() {
-        let mut trino = trino(1);
-        trino.status = Some(v1alpha1::TrinoClusterStatus {
-            conditions: build_not_synced_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)])),
-            ..v1alpha1::TrinoClusterStatus::default()
-        });
-
-        let conditions =
-            build_not_synced_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)]));
-
-        assert_eq!(trino.conditions(), conditions);
-    }
-
-    /// The patch is hand-written JSON. A renamed status field would still compile, and a status
-    /// field set to `null` would be removed by the patch.
-    #[test]
-    fn status_patch_after_error_contains_only_the_conditions_and_the_observed_generation() {
-        let conditions =
-            build_not_synced_cluster_conditions(&trino(1), Some(vec![stateful_set(1, 1)]));
-
-        let patch = build_status_patch_after_error(&conditions, Some(1));
-
-        let keys = patch
-            .as_object()
-            .expect("the patch should be an object")
-            .keys()
-            .collect::<Vec<_>>();
-        assert_eq!(vec!["conditions", "observedGeneration"], keys);
-
-        let status: v1alpha1::TrinoClusterStatus =
-            serde_json::from_value(patch).expect("the patch should be a valid status");
-        assert_eq!(conditions, status.conditions);
-        assert_eq!(Some(1), status.observed_generation);
     }
 }

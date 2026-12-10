@@ -1,6 +1,6 @@
 ---
-# The status must show that the operator processed the current spec, but could not apply it,
-# while the cluster is still available.
+# The status must show that the current spec is not applied, while the cluster is still available.
+# The conditions must be updated nevertheless, which the ReconciliationPaused condition shows.
 apiVersion: kuttl.dev/v1beta1
 kind: TestAssert
 metadata:
@@ -12,7 +12,7 @@ resourceRefs:
     name: trino
     ref: trino
 assertAll:
-  - celExpr: trino.status.observedGeneration == trino.metadata.generation
+  - celExpr: trino.status.observedGeneration < trino.metadata.generation
 ---
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
@@ -23,14 +23,11 @@ status:
     - type: Available
       status: "True"
     - type: ReconciliationPaused
-      status: "False"
+      status: "True"
     - type: Stopped
       status: "False"
-    - type: Synced
-      status: "False"
-      reason: Dereference
 ---
-# The error is also published as an Event.
+# The error is published as an Event.
 apiVersion: events.k8s.io/v1
 kind: Event
 type: Warning

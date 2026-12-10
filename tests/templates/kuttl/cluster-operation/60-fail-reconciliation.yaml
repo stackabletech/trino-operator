@@ -1,6 +1,8 @@
 ---
 # An AuthenticationClass which does not exist lets every reconciliation fail in the dereference
 # step. The Pods keep running, because nothing is applied.
+#
+# The pause is only there to give the failed reconciliation a status change to assert on.
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
 metadata:
@@ -9,3 +11,6 @@ spec:
   clusterConfig:
     authentication:
       - authenticationClass: missing-authentication-class
+  clusterOperation:
+    stopped: false
+    reconciliationPaused: true

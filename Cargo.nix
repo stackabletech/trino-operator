@@ -5527,8 +5527,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "k8s_version";
         license = "Apache-2.0";
@@ -10670,8 +10670,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_certs";
         license = "Apache-2.0";
@@ -10774,8 +10774,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_operator";
         license = "Apache-2.0";
@@ -10979,8 +10979,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         procMacro = true;
         libName = "stackable_operator_derive";
@@ -11015,8 +11015,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_shared";
         license = "Apache-2.0";
@@ -11097,8 +11097,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_telemetry";
         license = "Apache-2.0";
@@ -11316,8 +11316,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_versioned";
         license = "Apache-2.0";
@@ -11363,8 +11363,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         procMacro = true;
         libName = "stackable_versioned_macros";
@@ -11428,8 +11428,8 @@ rec {
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/stackabletech//operator-rs.git";
-          rev = "8cca58d046c628fd5c52597f9269491b6175ad0d";
-          sha256 = "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93";
+          rev = "77812959825c2b52abdfe42506d0273dc590513f";
+          sha256 = "1d760sfzfwjjscp68irx6vvx2ygw82pwxlw52asf7x5ilcba78bw";
         };
         libName = "stackable_webhook";
         license = "Apache-2.0";

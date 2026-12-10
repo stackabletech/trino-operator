@@ -6,3 +6,6 @@ metadata:
 spec:
   clusterConfig:
     authentication: []
+  clusterOperation:
+    stopped: false
+    reconciliationPaused: false

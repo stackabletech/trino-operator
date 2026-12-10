@@ -401,9 +401,10 @@ pub mod versioned {
         #[serde(default)]
         pub conditions: Vec<ClusterCondition>,
 
-        /// The `metadata.generation` which the status was computed for. If it is lower than the
-        /// current one, then the operator has not processed the current spec yet. The `Synced`
-        /// condition shows whether the last reconciliation applied the spec.
+        /// The `metadata.generation` which was last reconciled successfully. If it is lower than
+        /// the current one, then the current spec is not applied, either because the operator has
+        /// not processed it yet or because the reconciliation failed. Errors are published as
+        /// Events.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub observed_generation: Option<i64>,
     }

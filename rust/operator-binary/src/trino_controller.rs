@@ -95,17 +95,17 @@ pub async fn reconcile_trino(
         return Ok(Action::await_change());
     }
 
-    let trino = trino
-        .0
-        .as_ref()
-        .map_err(error_boundary::InvalidObject::clone)
-        .context(InvalidTrinoClusterSnafu)?;
-
     let client = &ctx.client;
 
     // The steps which can fail are run in a block, so that `?` leaves only the block and the
     // status is still updated afterwards.
-    let result: Result<KubernetesResources<Applied>> = async {
+    let result: Result<(&v1alpha1::TrinoCluster, KubernetesResources<Applied>)> = async {
+        let trino = trino
+            .0
+            .as_ref()
+            .map_err(error_boundary::InvalidObject::clone)
+            .context(InvalidTrinoClusterSnafu)?;
+
         // dereference (client required)
         let dereferenced_objects = dereference::dereference(client, trino)
             .await
@@ -131,7 +131,7 @@ pub async fn reconcile_trino(
             .await
             .context(EnsureSecretsSnafu)?;
 
-        Applier::new(
+        let applied = Applier::new(
             client,
             &validated_cluster,
             ClusterResourceApplyStrategy::from(&trino.spec.cluster_operation),
@@ -139,21 +139,17 @@ pub async fn reconcile_trino(
         )
         .apply(resources)
         .await
-        .context(ApplyResourcesSnafu)
+        .context(ApplyResourcesSnafu)?;
+
+        Ok((trino, applied))
     }
     .await;
 
-    let applied = match result {
-        Ok(applied) => applied,
+    let (trino, applied) = match result {
+        Ok((trino, applied)) => (trino, applied),
         Err(error) => {
             // update status (client required)
-            if let Err(status_error) = update_status_after_error(client, trino, &error).await {
-                // The reconciliation error is the cause, so a status error is only logged.
-                tracing::warn!(
-                    error = &status_error as &dyn std::error::Error,
-                    "Failed to update the status after a failed reconciliation"
-                );
-            }
+            update_status_after_error(client, &trino).await;
             return Err(error);
         }
     };
