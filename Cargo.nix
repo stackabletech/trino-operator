@@ -2223,9 +2223,9 @@ rec {
       };
       "ecdsa" = rec {
         crateName = "ecdsa";
-        version = "0.17.0";
+        version = "0.17.1";
         edition = "2024";
-        sha256 = "1q3alixk3kpqlk610ima509gk6lmpbgxha4p6a2p0xjcq97ils60";
+        sha256 = "0lrdhcf4cnf7bjhqvs3pq75gahbnc4mkdxqlqqfbxf5nbs23a5mk";
         license = "Apache-2.0 OR MIT";
         authors = [
           "RustCrypto Developers"
@@ -2285,7 +2285,7 @@ rec {
           "alloc" = [ "elliptic-curve/alloc" "signature/alloc" "spki/alloc" ];
           "default" = [ "digest" ];
           "der" = [ "dep:der" ];
-          "dev" = [ "algorithm" "digest/dev" "elliptic-curve/dev" ];
+          "dev" = [ "algorithm" "der" "digest/dev" "elliptic-curve/dev" ];
           "digest" = [ "dep:digest" "elliptic-curve/digest" "signature/digest" ];
           "getrandom" = [ "elliptic-curve/getrandom" ];
           "pem" = [ "elliptic-curve/pem" "pkcs8" ];
@@ -7756,9 +7756,9 @@ rec {
       };
       "pin-project-lite" = rec {
         crateName = "pin-project-lite";
-        version = "0.2.18";
+        version = "0.2.19";
         edition = "2018";
-        sha256 = "0li7lxjqidvbksliq1jc7vl5izypdkcr0fsms1gncbam35bh2f69";
+        sha256 = "1zhg936sbx39c5mxhs1y9b2xdg3wd2bfxmzzyb9and0v0bawh87i";
         libName = "pin_project_lite";
         license = "Apache-2.0 OR MIT";
 
@@ -9829,9 +9829,9 @@ rec {
       };
       "serde" = rec {
         crateName = "serde";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "1fp04fq4a79bpm61xz1zy0pbz4kpc7d771zii1k3inmszq55jj21";
+        sha256 = "1agphjlp1ay4cakcyjnniwpyc3kn3k980d3p1k771rqyc2sahdw4";
         license = "MIT OR Apache-2.0";
         authors = [
           "Erick Tryzelaar <erick.tryzelaar@gmail.com>"
@@ -9960,9 +9960,9 @@ rec {
       };
       "serde_core" = rec {
         crateName = "serde_core";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "0j1ajiha76h3nmd976il9li6975k121xa7jb39ws8n0yqp4s5p37";
+        sha256 = "0a4xgplrx7pi5c4bhr68cgkfw90n9xg6jscnv78kin5hv7sbil8h";
         license = "MIT OR Apache-2.0";
         authors = [
           "Erick Tryzelaar <erick.tryzelaar@gmail.com>"
@@ -9988,9 +9988,9 @@ rec {
       };
       "serde_derive" = rec {
         crateName = "serde_derive";
-        version = "1.0.229";
+        version = "1.0.230";
         edition = "2021";
-        sha256 = "0j4k63i7h1bikxwz2c89ig0hrwbnl9mz1czn85xx99x5cc9dg9g7";
+        sha256 = "0pmqrwi79ni485v1cm8pai5qyvg9kcydapahy2qij7rx9akprbmh";
         procMacro = true;
         license = "MIT OR Apache-2.0";
         authors = [
@@ -10054,9 +10054,9 @@ rec {
       };
       "serde_json" = rec {
         crateName = "serde_json";
-        version = "1.0.154";
+        version = "1.0.157";
         edition = "2021";
-        sha256 = "1mjby21g8fxhrsfp73yz8wg6n2f4h23ah0nczds409l53f5wrsg7";
+        sha256 = "1k5rgrb1glikgq6gqn0lb9zgmj6v6gc1wp5px74xyn2bhpbhgg6y";
         license = "MIT OR Apache-2.0";
         dependencies = [
           {
