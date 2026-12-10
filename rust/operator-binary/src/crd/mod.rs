@@ -400,6 +400,19 @@ pub mod versioned {
     pub struct TrinoClusterStatus {
         #[serde(default)]
         pub conditions: Vec<ClusterCondition>,
+
+        /// The `metadata.generation` which was last reconciled successfully. If it is lower than
+        /// the current one, then the current spec is not applied, either because the operator has
+        /// not processed it yet or because the reconciliation failed. Errors are published as
+        /// Events.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub observed_generation: Option<i64>,
+
+        /// The version of the operator which last reconciled the cluster successfully. After an
+        /// operator upgrade, it is the previous version until the new operator has reconciled the
+        /// cluster.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub reconciled_by_operator_version: Option<String>,
     }
 }
 

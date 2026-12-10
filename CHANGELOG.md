@@ -7,6 +7,12 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#967]).
+- Add `status.observedGeneration` to the status of the TrinoCluster. It is the
+  `metadata.generation` which was last reconciled successfully. If it is lower than the current
+  one, then the current spec is not applied ([#984]).
+- Add `status.reconciledByOperatorVersion` to the status of the TrinoCluster. It is the version of
+  the operator which last reconciled the cluster successfully, so it shows whether the cluster
+  was reconciled after an operator upgrade ([#984]).
 
 ### Changed
 
@@ -25,9 +31,14 @@ All notable changes to this project will be documented in this file.
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Trino cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#981]).
+- Update the conditions of the TrinoCluster if the reconciliation failed. Before, they kept
+  showing the state of the last successful reconciliation, e.g. `Available=True` or
+  `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
+  as an Event ([#984]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
+[#984]: https://github.com/stackabletech/trino-operator/pull/984
 
 ## [26.11.0] - 2026-11-20
 

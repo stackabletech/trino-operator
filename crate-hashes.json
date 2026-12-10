@@ -1,11 +1,11 @@
 {
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#k8s-version@0.1.5": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-certs@0.5.1": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-operator-derive@0.3.2": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-operator@0.123.0": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-shared@0.2.1": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-telemetry@0.6.6": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-versioned-macros@0.15.0": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-versioned@0.15.0": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93",
-  "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.123.0#stackable-webhook@0.11.0": "1rp3qnhm6l2zfzimzizhwxi49sxjbffcnkp6aq6pjqbc8x41vq93"
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#k8s-version@0.1.5": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-certs@0.6.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-operator-derive@0.3.2": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-operator@0.124.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-shared@0.3.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-telemetry@0.7.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-versioned-macros@0.16.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-versioned@0.16.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8",
+  "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#stackable-webhook@0.12.0": "00ncmwqcmis204l09g5r48g22bkh7w67rld6x65m6mq4f2hsv9w8"
 }
