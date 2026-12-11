@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - Bump `stackable-operator` to 0.123.0 ([#981]).
+- Bump `stackable-operator` to 0.124.0 ([#986]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#986]).
 
 ### Fixed
 
@@ -28,6 +31,7 @@ All notable changes to this project will be documented in this file.
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
+[#986]: https://github.com/stackabletech/trino-operator/pull/986
 
 ## [26.11.0] - 2026-11-20
 
