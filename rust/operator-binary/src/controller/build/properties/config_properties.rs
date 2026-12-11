@@ -41,6 +41,9 @@ const HTTP_SERVER_AUTHENTICATION_ALLOW_INSECURE_OVER_HTTP: &str =
     "http-server.authentication.allow-insecure-over-http";
 // - internal tls
 const INTERNAL_COMMUNICATION_SHARED_SECRET: &str = "internal-communication.shared-secret";
+// Makes every node announce its `https://` URI, so that tasks and exchanges between the nodes go
+// over TLS. Without it, nodes announce `http://` and only the discovery traffic is encrypted.
+const INTERNAL_COMMUNICATION_HTTPS_REQUIRED: &str = "internal-communication.https.required";
 const INTERNAL_COMMUNICATION_HTTPS_KEYSTORE_PATH: &str =
     "internal-communication.https.keystore.path";
 const INTERNAL_COMMUNICATION_HTTPS_KEYSTORE_KEY: &str = "internal-communication.https.keystore.key";
@@ -191,6 +194,10 @@ pub fn build(
         );
     }
     if internal_tls_enabled {
+        props.insert(
+            INTERNAL_COMMUNICATION_HTTPS_REQUIRED.to_string(),
+            "true".to_string(),
+        );
         props.insert(
             INTERNAL_COMMUNICATION_HTTPS_KEYSTORE_PATH.to_string(),
             format!("{STACKABLE_INTERNAL_TLS_DIR}/{KEYSTORE_P12}"),
@@ -618,5 +625,110 @@ mod tests {
         .unwrap_err();
 
         assert!(matches!(err, Error::AuthenticationRequiresTls));
+    }
+
+    /// A cluster with the given server and internal TLS SecretClasses (`null` disables either) and
+    /// the given `config.properties` overrides of the worker role, as a YAML flow mapping.
+    fn tls_yaml(
+        server_secret_class: &str,
+        internal_secret_class: &str,
+        worker_config_overrides: &str,
+    ) -> String {
+        format!(
+            r#"
+            apiVersion: trino.stackable.tech/v1alpha1
+            kind: TrinoCluster
+            metadata:
+              name: simple-trino
+              namespace: default
+              uid: "e6ac237d-a6d4-43a1-8135-f36506110912"
+            spec:
+              image:
+                productVersion: "481"
+              clusterConfig:
+                catalogLabelSelector: {{}}
+                tls:
+                  serverSecretClass: {server_secret_class}
+                  internalSecretClass: {internal_secret_class}
+              coordinators:
+                roleGroups:
+                  default:
+                    replicas: 1
+              workers:
+                configOverrides:
+                  config.properties: {worker_config_overrides}
+                roleGroups:
+                  default:
+                    replicas: 1
+            "#
+        )
+    }
+
+    fn build_for(cluster: &ValidatedCluster, role: TrinoRole) -> BTreeMap<String, String> {
+        build(cluster, role.clone(), &rg(cluster, &role), &cluster_info())
+            .expect("authentication properties are valid")
+    }
+
+    /// With internal TLS, every node must announce its `https://` URI, or the coordinator sends
+    /// tasks and the workers exchange data over plaintext HTTP.
+    #[test]
+    fn internal_tls_requires_https_for_internal_communication() {
+        for server_secret_class in ["null", "server-tls"] {
+            let cluster = validated_cluster_from_yaml(&tls_yaml(server_secret_class, "tls", "{}"));
+            for role in [TrinoRole::Coordinator, TrinoRole::Worker] {
+                let props = build_for(&cluster, role.clone());
+                assert_eq!(
+                    props
+                        .get(INTERNAL_COMMUNICATION_HTTPS_REQUIRED)
+                        .map(String::as_str),
+                    Some("true"),
+                    "{role:?} with serverSecretClass {server_secret_class}"
+                );
+            }
+        }
+    }
+
+    /// The operator sets the property before the user overrides are applied, so a user can still
+    /// turn it off.
+    #[test]
+    fn config_override_of_internal_https_required_wins() {
+        for internal_secret_class in ["tls", "null"] {
+            let cluster = validated_cluster_from_yaml(&tls_yaml(
+                "tls",
+                internal_secret_class,
+                &format!("{{{INTERNAL_COMMUNICATION_HTTPS_REQUIRED}: \"false\"}}"),
+            ));
+            let props = build_for(&cluster, TrinoRole::Worker);
+            assert_eq!(
+                props
+                    .get(INTERNAL_COMMUNICATION_HTTPS_REQUIRED)
+                    .map(String::as_str),
+                Some("false"),
+                "internalSecretClass {internal_secret_class}"
+            );
+        }
+    }
+
+    #[test]
+    fn without_internal_tls_no_internal_https_property_is_rendered() {
+        for server_secret_class in ["null", "tls"] {
+            let cluster = validated_cluster_from_yaml(&tls_yaml(server_secret_class, "null", "{}"));
+            for role in [TrinoRole::Coordinator, TrinoRole::Worker] {
+                let props = build_for(&cluster, role.clone());
+                assert!(
+                    !props.contains_key(INTERNAL_COMMUNICATION_HTTPS_REQUIRED),
+                    "{role:?} with serverSecretClass {server_secret_class}"
+                );
+                let internal_https_keys: Vec<_> = props
+                    .keys()
+                    .filter(|key| key.starts_with("internal-communication.https"))
+                    .collect();
+                assert!(
+                    internal_https_keys.is_empty(),
+                    "{role:?} with serverSecretClass {server_secret_class} renders \
+                     {internal_https_keys:?}"
+                );
+            }
+        }
     }
 }

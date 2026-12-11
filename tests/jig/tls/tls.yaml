@@ -38,3 +38,23 @@ tasks:
           program: check_tls.py
           pod: trino-test-helper-0
           args: ["-n", "{{ namespace }}", "-m", "{{ dimensions.client_security }}"]
+
+  # With internal TLS, every node has to announce an https:// URI: that URI is where the coordinator
+  # sends tasks and the workers exchange data. Registration goes over the HTTPS discovery.uri either
+  # way, so check-tls passing does not show this.
+  - id: check-node-uris
+    needs: [check-tls]
+    if: dimensions.use_internal_tls
+    timeout: 5m
+    steps:
+      - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} {{ dimensions.client_security }}"
+
+  # A query that reads a table: the coordinator does not schedule tasks on itself, so the scan runs on
+  # the worker, and the result comes back through an exchange, over the URI the worker announces.
+  - id: check-worker-query
+    needs: [check-tls]
+    timeout: 5m
+    steps:
+      - run: >
+          {{ test_dir }}/check_query.sh {{ namespace }} {{ dimensions.client_security }} 60175
+          "SELECT count(*) FROM tpch.tiny.lineitem"

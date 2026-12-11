@@ -1,0 +1,41 @@
+apiVersion: opa.stackable.tech/v1alpha1
+kind: OpaCluster
+metadata:
+  name: opa
+spec:
+  image:
+    productVersion: "{{ consts.opa_version }}"
+    pullPolicy: IfNotPresent
+  servers:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default: {}
+---
+# What the Stackable rules allow beyond the graceful shutdown: admin may run the queries the checks
+# send.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-opa-policies
+  labels:
+    opa.stackable.tech/bundle: "true"
+data:
+  trino_policies.rego: |
+    package trino_policies
+
+    policies := {
+    	"catalogs": [{"user": "admin", "allow": "all"}],
+    	"queries": [{"user": "admin", "allow": ["execute", "kill", "view"]}],
+    	"schemas": [{"user": "admin", "owner": true}],
+    	"tables": [{"user": "admin", "privileges": ["SELECT"]}],
+    	"system_information": [{"user": "admin", "allow": ["read", "write"]}],
+    	"functions": [{
+    		"user": "admin",
+    		"catalog": ".*",
+    		"schema": ".*",
+    		"function": ".*",
+    		"privileges": ["EXECUTE"],
+    	}],
+    }

@@ -25,9 +25,22 @@ All notable changes to this project will be documented in this file.
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Trino cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#981]).
+- With `spec.clusterConfig.tls.internalSecretClass` set, coordinator-worker traffic is now
+  encrypted. The operator did not set `internal-communication.https.required`, so every node
+  announced a plaintext `http://...:8080` address, and tasks and exchanges were sent unencrypted.
+  Clusters with `internalSecretClass` set, including the default `tls`, now switch this traffic
+  to HTTPS, which may reduce performance. The changed `config.properties` restarts coordinator
+  and worker Pods ([#XXX]).
+  - With `serverSecretClass` unset, this traffic moves from port 8080 to 8443, so NetworkPolicies
+    and service mesh rules must allow 8443 between the Trino Pods.
+  - The certificate of each node's HTTPS listener (the server TLS certificate when
+    `serverSecretClass` is set, otherwise the internal TLS certificate) must cover the node's Pod
+    FQDN. `autoTls` SecretClasses meet this. A `node.internal-address-source` override changes
+    the address the certificate must cover.
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
+[#XXX]: https://github.com/stackabletech/trino-operator/pull/XXX
 
 ## [26.11.0] - 2026-11-20
 
