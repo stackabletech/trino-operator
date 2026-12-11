@@ -6,59 +6,18 @@
 #
 #   check_node_uris.sh <namespace> none|tls|tls_auth
 set -euo pipefail
+# shellcheck source=/dev/null
+source "$(dirname "$0")/trino_client.sh"
 
 USAGE="usage: check_node_uris.sh <namespace> none|tls|tls_auth"
-NAMESPACE="${1:?$USAGE}"
-MODE="${2:?$USAGE}"
-# `--insecure`, because localhost is not a name the certificate carries.
-case "$MODE" in
-  none)     ENDPOINT="http://localhost:8080"  ; CURL_AUTH=() ;;
-  tls)      ENDPOINT="https://localhost:8443" ; CURL_AUTH=(--insecure) ;;
-  tls_auth) ENDPOINT="https://localhost:8443" ; CURL_AUTH=(--insecure -u admin:admin) ;;
-  *) echo "[FAIL] unknown client_security mode '$MODE'"; exit 1 ;;
-esac
+trino_client_init "${1:?$USAGE}" "${2:?$USAGE}"
 
-FROM_POD=$(kubectl get pods -n "$NAMESPACE" \
-  -l app.kubernetes.io/component=coordinator -o name | head -1)
-if [ -z "$FROM_POD" ]; then
-  echo "[FAIL] no coordinator pod in $NAMESPACE"
-  exit 1
-fi
-
-QUERY="SELECT http_uri FROM system.runtime.nodes WHERE state = 'active' ORDER BY http_uri"
-
-exec_curl() {
-  kubectl exec -n "$NAMESPACE" "$FROM_POD" -c trino -- \
-    curl -sSf --max-time 10 "${CURL_AUTH[@]}" "$@"
-}
-
-response=$(exec_curl -X POST -H "X-Trino-User: admin" --data "$QUERY" "$ENDPOINT/v1/statement")
-
-# Collect the rows of every page until the query has no nextUri. Bounded, so a stuck query fails
-# instead of hanging.
+trino_query "SELECT http_uri FROM system.runtime.nodes WHERE state = 'active' ORDER BY http_uri"
 uris=()
-finished=false
-for _ in $(seq 1 30); do
-  if echo "$response" | jq -e '.error' > /dev/null 2>&1; then
-    echo "[FAIL] Trino rejected the query: $(echo "$response" | jq -c '.error.message')"
-    exit 1
-  fi
-  while IFS= read -r uri; do
-    [ -n "$uri" ] && uris+=("$uri")
-  done < <(echo "$response" | jq -r '.data[]?[0]')
+while IFS= read -r uri; do
+  [ -n "$uri" ] && uris+=("$uri")
+done < <(jq -r '.[0]' <<< "$TRINO_ROWS")
 
-  next=$(echo "$response" | jq -r '.nextUri // empty')
-  if [ -z "$next" ]; then
-    finished=true
-    break
-  fi
-  response=$(exec_curl "$next")
-done
-
-if [ "$finished" != true ]; then
-  echo "[FAIL] the query never finished"
-  exit 1
-fi
 if [ "${#uris[@]}" -eq 0 ]; then
   echo "[FAIL] the query returned no active nodes"
   exit 1

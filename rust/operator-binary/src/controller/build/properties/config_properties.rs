@@ -278,7 +278,7 @@ mod tests {
     use crate::{
         config::lineage::ResolvedLineageConfig,
         controller::build::properties::test_support::{
-            MINIMAL_TRINO_YAML, empty_derefs, file_auth_class, minimal_yaml,
+            MINIMAL_TRINO_YAML, empty_derefs, file_auth_class, minimal_yaml, tls_yaml,
             validated_cluster_from_yaml, validated_cluster_from_yaml_with_auth,
             validated_cluster_from_yaml_with_derefs,
         },
@@ -627,43 +627,6 @@ mod tests {
         assert!(matches!(err, Error::AuthenticationRequiresTls));
     }
 
-    /// A cluster with the given server and internal TLS SecretClasses (`null` disables either) and
-    /// the given `config.properties` overrides of the worker role, as a YAML flow mapping.
-    fn tls_yaml(
-        server_secret_class: &str,
-        internal_secret_class: &str,
-        worker_config_overrides: &str,
-    ) -> String {
-        format!(
-            r#"
-            apiVersion: trino.stackable.tech/v1alpha1
-            kind: TrinoCluster
-            metadata:
-              name: simple-trino
-              namespace: default
-              uid: "e6ac237d-a6d4-43a1-8135-f36506110912"
-            spec:
-              image:
-                productVersion: "481"
-              clusterConfig:
-                catalogLabelSelector: {{}}
-                tls:
-                  serverSecretClass: {server_secret_class}
-                  internalSecretClass: {internal_secret_class}
-              coordinators:
-                roleGroups:
-                  default:
-                    replicas: 1
-              workers:
-                configOverrides:
-                  config.properties: {worker_config_overrides}
-                roleGroups:
-                  default:
-                    replicas: 1
-            "#
-        )
-    }
-
     fn build_for(cluster: &ValidatedCluster, role: TrinoRole) -> BTreeMap<String, String> {
         build(cluster, role.clone(), &rg(cluster, &role), &cluster_info())
             .expect("authentication properties are valid")
@@ -715,10 +678,6 @@ mod tests {
             let cluster = validated_cluster_from_yaml(&tls_yaml(server_secret_class, "null", "{}"));
             for role in [TrinoRole::Coordinator, TrinoRole::Worker] {
                 let props = build_for(&cluster, role.clone());
-                assert!(
-                    !props.contains_key(INTERNAL_COMMUNICATION_HTTPS_REQUIRED),
-                    "{role:?} with serverSecretClass {server_secret_class}"
-                );
                 let internal_https_keys: Vec<_> = props
                     .keys()
                     .filter(|key| key.starts_with("internal-communication.https"))

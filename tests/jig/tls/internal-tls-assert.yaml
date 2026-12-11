@@ -11,3 +11,35 @@ data:
     $jig/lines:
       - internal-communication.https.keystore.path=/stackable/internal_tls/keystore.p12
       - internal-communication.https.truststore.path=/stackable/internal_tls/truststore.p12
+{% for role in ["coordinator", "worker"] %}
+---
+# Coordinator and workers talk to each other over 8443, even when clients use 8080, so NetworkPolicies
+# and service meshes built from the declared ports have to see it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-{{ role }}-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  ports:
+    - name: https
+      port: 8443
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+      containers:
+        - name: trino
+          ports:
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+{% endfor %}

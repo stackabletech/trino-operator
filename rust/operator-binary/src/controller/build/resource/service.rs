@@ -83,15 +83,15 @@ pub fn build_rolegroup_metrics_service(
 }
 
 pub(crate) fn headless_service_ports(cluster: &ValidatedCluster) -> Vec<ServicePort> {
-    let name = ports::exposed_protocol(cluster).to_string();
-    let port = ports::exposed_port(cluster).into();
-
-    vec![ServicePort {
-        name: Some(name),
-        port,
-        protocol: Some("TCP".to_string()),
-        ..ServicePort::default()
-    }]
+    ports::declared_ports(cluster)
+        .into_iter()
+        .map(|(name, port)| ServicePort {
+            name: Some(name.to_string()),
+            port: port.into(),
+            protocol: Some("TCP".to_string()),
+            ..ServicePort::default()
+        })
+        .collect()
 }
 
 fn metrics_service_ports() -> Vec<ServicePort> {
