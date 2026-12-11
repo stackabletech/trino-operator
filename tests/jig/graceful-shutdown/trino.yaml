@@ -1,0 +1,91 @@
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: trino-internal-tls-{{ namespace }}
+spec:
+  backend:
+    autoTls:
+      ca:
+        secret:
+          name: secret-provisioner-trino-internal-tls-ca
+          namespace: "{{ namespace }}"
+        autoGenerate: true
+---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+spec:
+  connector:
+    tpch: {}
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector: {}
+    # The client endpoint stays plain HTTP, so the preStop hook's shutdown request goes to 8080,
+    # while the internal traffic goes over HTTPS on 8443.
+    tls:
+      serverSecretClass: null
+      internalSecretClass: trino-internal-tls-{{ namespace }}
+    authorization:
+      opa:
+        configMapName: opa
+        package: trino
+  coordinators:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+  workers:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+      # Also the coordinator's query.max-execution-time, so it has to outlast the drained query.
+      gracefulShutdownTimeout: 10m
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 2
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 2
+  replicas: 2

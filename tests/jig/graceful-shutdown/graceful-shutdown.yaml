@@ -1,0 +1,50 @@
+# A worker drains through a graceful shutdown while internal traffic is HTTPS and the client
+# endpoint is plain HTTP: the preStop hook reaches the worker on 8080, the running query's tasks on
+# that worker finish over 8443, and the query returns the right result.
+dimensions:
+  - trino_version: last
+
+tasks:
+
+  - id: install-opa
+    timeout: 10m
+    steps:
+      - manifests: opa.yaml
+      # The Stackable rules, which allow `graceful-shutdown-user` to shut a worker down. They are the
+      # opa-authorization case's, and `$jig/fromFile` cannot reach into another case's directory.
+      - run: >
+          kubectl create configmap trino-opa-rules -n {{ namespace }}
+          --from-file={{ test_dir }}/opa-authorization/trino_rules/
+          --dry-run=client -o yaml
+          | kubectl label --local -f - opa.stackable.tech/bundle=true -o yaml
+          | kubectl apply -n {{ namespace }} -f -
+      - manifests: ../opa-assert.yaml
+
+  - id: install-trino
+    needs: [install-opa]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 none"
+
+  # The drain below has to run over the HTTPS internal traffic the operator configures.
+  - id: check-node-uris
+    needs: [check-workers]
+    timeout: 5m
+    steps:
+      - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} none"
+
+  # trino-worker-default-1 goes away while a query has tasks on it. Its preStop hook asks it to
+  # shut down, which the Stackable OPA rules allow for graceful-shutdown-user, and it leaves once
+  # its tasks are done. The query has to finish with the right result.
+  - id: drain-worker
+    needs: [check-node-uris]
+    timeout: 15m
+    steps:
+      - run: ./drain_worker.sh {{ namespace }}
+      - manifests: scaled-assert.yaml

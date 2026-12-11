@@ -52,6 +52,15 @@ spec:
         autoGenerate: true
 {% endif %}
 ---
+# Data that only a worker reads: a query against it is a task on the worker.
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+spec:
+  connector:
+    tpch: {}
+---
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
 metadata:
