@@ -49,6 +49,14 @@ spec:
         autoGenerate: true
 {% endif %}
 ---
+apiVersion: trino.stackable.tech/v1alpha2
+kind: TrinoCatalog
+metadata:
+  name: tpch
+spec:
+  connector:
+    tpch: {}
+---
 apiVersion: trino.stackable.tech/v1alpha1
 kind: TrinoCluster
 metadata:
@@ -91,7 +99,7 @@ spec:
         replicas: 1
   workers:
     config:
-      gracefulShutdownTimeout: 5s # Let the test run faster
+      gracefulShutdownTimeout: 1m
       logging:
         enableVectorAgent: {{ lookup('env', 'VECTOR_AGGREGATOR') | length > 0 }}
     roleGroups:

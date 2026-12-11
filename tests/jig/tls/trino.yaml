@@ -110,7 +110,8 @@ spec:
           max: "{{ consts.trino_cpu_max }}"
         memory:
           limit: "{{ consts.trino_memory }}"
-      gracefulShutdownTimeout: 5s # Let the test run faster
+      # Also the coordinator's query.max-execution-time, so it has to outlast check-worker-query.
+      gracefulShutdownTimeout: 1m
       logging:
         enableVectorAgent: false
     roleGroups:

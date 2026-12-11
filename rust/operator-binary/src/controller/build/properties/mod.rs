@@ -151,6 +151,44 @@ pub(crate) mod test_support {
         )
     }
 
+    /// A cluster with the given server and internal TLS SecretClasses (`null` disables either) and
+    /// the given `config.properties` overrides of the worker role, as a YAML flow mapping (`{}` for
+    /// none).
+    pub fn tls_yaml(
+        server_secret_class: &str,
+        internal_secret_class: &str,
+        worker_config_overrides: &str,
+    ) -> String {
+        format!(
+            r#"
+            apiVersion: trino.stackable.tech/v1alpha1
+            kind: TrinoCluster
+            metadata:
+              name: simple-trino
+              namespace: default
+              uid: "e6ac237d-a6d4-43a1-8135-f36506110912"
+            spec:
+              image:
+                productVersion: "481"
+              clusterConfig:
+                catalogLabelSelector: {{}}
+                tls:
+                  serverSecretClass: {server_secret_class}
+                  internalSecretClass: {internal_secret_class}
+              coordinators:
+                roleGroups:
+                  default:
+                    replicas: 1
+              workers:
+                configOverrides:
+                  config.properties: {worker_config_overrides}
+                roleGroups:
+                  default:
+                    replicas: 1
+            "#
+        )
+    }
+
     pub const MINIMAL_TRINO_YAML: &str = r#"
         apiVersion: trino.stackable.tech/v1alpha1
         kind: TrinoCluster
