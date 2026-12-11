@@ -1,7 +1,7 @@
-//! The client-facing port Trino exposes, derived from the validated TLS configuration.
+//! The ports Trino serves, derived from the validated TLS configuration.
 //!
-//! Mapping the server-TLS flag onto a concrete port number / name is a resource-shaping decision,
-//! so it lives in the build step rather than on [`ValidatedCluster`].
+//! Mapping the TLS flags onto concrete port numbers / names is a resource-shaping decision, so it
+//! lives in the build step rather than on [`ValidatedCluster`].
 
 use stackable_operator::v2::types::common::Port;
 
@@ -25,5 +25,51 @@ pub(crate) fn exposed_protocol(cluster: &ValidatedCluster) -> &'static str {
         HTTPS_PORT_NAME
     } else {
         HTTP_PORT_NAME
+    }
+}
+
+/// The HTTP(S) ports declared on the Trino Pods and role group headless Services, as
+/// `(name, port)` pairs.
+///
+/// HTTP is declared unless server TLS is enabled. HTTPS is declared when server or internal TLS is
+/// enabled: with internal TLS only, clients use HTTP while coordinator-worker traffic uses HTTPS.
+pub(crate) fn declared_ports(cluster: &ValidatedCluster) -> Vec<(&'static str, Port)> {
+    let mut ports = Vec::new();
+    if !cluster.server_tls_enabled() {
+        ports.push((HTTP_PORT_NAME, HTTP_PORT));
+    }
+    if cluster.server_tls_enabled() || cluster.internal_tls_enabled() {
+        ports.push((HTTPS_PORT_NAME, HTTPS_PORT));
+    }
+    ports
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+    use crate::controller::build::properties::test_support::{
+        tls_yaml, validated_cluster_from_yaml,
+    };
+
+    /// With internal TLS only, coordinator-worker traffic runs over HTTPS, so the HTTPS port must
+    /// be declared next to the client-facing HTTP port.
+    #[rstest]
+    #[case::no_tls("null", "null", vec![(HTTP_PORT_NAME, HTTP_PORT)])]
+    #[case::internal_tls_only("null", "tls", vec![(HTTP_PORT_NAME, HTTP_PORT), (HTTPS_PORT_NAME, HTTPS_PORT)])]
+    #[case::server_tls_only("tls", "null", vec![(HTTPS_PORT_NAME, HTTPS_PORT)])]
+    #[case::server_and_internal_tls("tls", "tls", vec![(HTTPS_PORT_NAME, HTTPS_PORT)])]
+    fn declared_ports_follow_tls(
+        #[case] server_secret_class: &str,
+        #[case] internal_secret_class: &str,
+        #[case] expected: Vec<(&'static str, Port)>,
+    ) {
+        let cluster = validated_cluster_from_yaml(&tls_yaml(
+            server_secret_class,
+            internal_secret_class,
+            "{}",
+        ));
+        assert_eq!(declared_ports(&cluster), expected);
     }
 }
