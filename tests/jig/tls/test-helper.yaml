@@ -1,0 +1,87 @@
+{% set tls = dimensions.client_security != "none" %}
+{% if facts.cluster.openshift %}
+---
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-integration-tests-scc
+rules:
+  - apiGroups: ["security.openshift.io"]
+    resources: ["securitycontextconstraints"]
+    resourceNames: ["privileged"]
+    verbs: ["use"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: integration-tests-sa
+---
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-integration-tests-scc
+subjects:
+  - kind: ServiceAccount
+    name: integration-tests-sa
+roleRef:
+  kind: Role
+  name: use-integration-tests-scc
+  apiGroup: rbac.authorization.k8s.io
+{% endif %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-test-helper
+  labels:
+    app: trino-test-helper
+spec:
+  replicas: 1
+  serviceName: trino-test-helper
+  selector:
+    matchLabels:
+      app: trino-test-helper
+  template:
+    metadata:
+      labels:
+        app: trino-test-helper
+    spec:
+{% if facts.cluster.openshift %}
+      serviceAccountName: integration-tests-sa
+{% endif %}
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: trino-test-helper
+          image: {{ consts.testing_tools_image }}
+          command: ["sleep", "infinity"]
+{% if tls %}
+          volumeMounts:
+            - mountPath: "/stackable/trusted"
+              name: server-tls-mount
+      volumes:
+        # The CA of the coordinator's certificate, which the shared helper does not mount.
+        - name: server-tls-mount
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: trino-tls-{{ namespace }}
+                  secrets.stackable.tech/scope: pod,node
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                resources:
+                  requests:
+                    storage: "1"
+                storageClassName: secrets.stackable.tech
+{% endif %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-test-helper
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

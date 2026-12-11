@@ -1,0 +1,18 @@
+# `listenerClass: external-unstable` makes the coordinator reachable through the address its Listener
+# publishes, and leaves every other Service internal.
+dimensions:
+  - trino_version: last
+
+tasks:
+
+  - id: install-trino
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: check-listener
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - manifests: listener-assert.yaml
+      - check: ./check_listener.sh {{ namespace }} 1

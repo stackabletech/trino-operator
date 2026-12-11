@@ -1,0 +1,117 @@
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector: {}
+  coordinators:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+      remove:
+        replicas: 1
+  workers:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+      # Short, so removed workers do not wait out the default graceful shutdown.
+      gracefulShutdownTimeout: 5s
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      default:
+        replicas: 1
+      remove:
+        replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-remove
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-remove
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+# Everything trino-without-remove.yaml asserts absent, so absence cannot pass for an object that
+# never existed.
+{%- for role in ["coordinator", "worker"] %}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: trino-{{ role }}-remove-0
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  phase: Running
+{%- for suffix in ["headless", "metrics"] %}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-{{ role }}-remove-{{ suffix }}
+  labels:
+    jig.stackable.tech/assertion: match
+{%- endfor %}
+{%- for name in ["trino-" ~ role ~ "-remove", "trino-" ~ role ~ "-remove-catalog"] %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ name }}
+  labels:
+    jig.stackable.tech/assertion: match
+{%- endfor %}
+{%- endfor %}

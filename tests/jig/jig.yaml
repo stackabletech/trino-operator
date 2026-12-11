@@ -1,0 +1,83 @@
+consts:
+  testing_tools_image: oci.stackable.tech/sdp/testing-tools/trino:0.3.0-stackable0.0.0-dev
+  zookeeper_version: "3.9.6"
+  hdfs_version: "3.5.0"
+  opa_version: "1.20.2"
+  keycloak_version: "26.8.1"
+  # Test-sized Trino pods, because the operator default (4Gi per pod) does not fit several
+  # combinations on one node. 1Gi gets a worker OOM-killed by a TPC-H sf1 join. 2Gi gives a 1638m
+  # heap, which smoke/config-assert.yaml pins. The CPU limit stays within the 5x ratio of the
+  # LimitRange in setup.yaml.
+  trino_memory: 2Gi
+  trino_cpu_min: 250m
+  trino_cpu_max: "1"
+  # Garage creates this identity at startup. It rejects requests signed for another region, and
+  # requires a GK<24 hex> key id and a 64 hex char secret.
+  s3_region: region-1
+  s3_access_key: GK31c0ffee31c0ffee31c0ffee
+  s3_secret_key: deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+
+dimensions:
+  # Keep in version order: `last` is positional, not semver.
+  trino_version:
+    type: image
+    values: ["477", "481", "483"]
+    default: "483"
+
+  # One dimension rather than a TLS flag and an authentication flag, because Trino only
+  # authenticates clients over TLS: authentication without TLS would be the same test as neither.
+  client_security:
+    values: ["none", "tls", "tls_auth"]
+    default: "none"
+
+  use_internal_tls:
+    type: bool
+
+  hive_version:
+    type: image
+    values: ["3.1.3", "4.2.1"]
+    default: "4.2.1"
+
+  ldap_use_tls:
+    type: bool
+
+  s3_use_tls:
+    type: bool
+
+  openlineage_use_tls:
+    type: bool
+
+  openlineage_use_auth:
+    type: bool
+
+presets:
+  nightly:
+    set:
+      trino_version: last
+      hive_version: last
+      client_security: tls
+      use_internal_tls: "true"
+      ldap_use_tls: "true"
+      s3_use_tls: "true"
+      openlineage_use_tls: "true"
+      openlineage_use_auth: "true"
+  smoke_latest:
+    cases:
+      - smoke
+    others: last
+
+namespace:
+  labels:
+    - name: pod-security.kubernetes.io/enforce
+      value: privileged
+      if: facts.cluster.openshift
+
+operators:
+  commons: 0.0.0-dev
+  secret: 0.0.0-dev
+  listener: 0.0.0-dev
+  zookeeper: 0.0.0-dev
+  hdfs: 0.0.0-dev
+  hive: 0.0.0-dev
+  opa: 0.0.0-dev
+  trino: 0.0.0-dev

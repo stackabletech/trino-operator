@@ -1,0 +1,51 @@
+# Trino's logs reach a Vector aggregator, attributed to the right role and rolegroup, for automatic
+# and custom log configuration.
+
+# Two roles x two rolegroups, so a wrong role is caught as well as a wrong rolegroup.
+consts:
+  sidecars:
+    - {role: coordinator, group: automatic-log-config}
+    - {role: coordinator, group: custom-log-config, custom: true}
+    - {role: worker, group: automatic-log-config}
+    - {role: worker, group: custom-log-config, custom: true}
+
+dimensions:
+  # Every version, because the log format Vector parses is Trino's.
+  - trino_version
+
+tasks:
+
+  - id: install-vector-aggregator
+    timeout: 10m
+    steps:
+      - helm:
+          release: trino-vector-aggregator
+          chart: vector
+          repo: https://helm.vector.dev
+          version: "0.58.0"
+          values: vector-aggregator-values.yaml
+      - manifests: vector-aggregator-assert.yaml
+
+  - id: prepared-logs
+    steps:
+      - manifests: log-config.yaml
+
+  - id: install-trino
+    needs: [install-vector-aggregator, prepared-logs]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: test-helper
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-log-aggregation
+    needs: [test-helper]
+    timeout: 5m
+    steps:
+      - check:
+          program: test_log_aggregation.py
+          pod: trino-test-helper-0

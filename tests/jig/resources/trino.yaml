@@ -1,0 +1,82 @@
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector: {}
+  coordinators:
+    config:
+      logging:
+        enableVectorAgent: false
+    roleGroups:
+      # No resources, so the operator's defaults apply.
+      resources-default:
+        replicas: 1
+  workers:
+    config:
+      gracefulShutdownTimeout: 5s # Let the test run faster
+      logging:
+        enableVectorAgent: false
+      resources:
+        cpu:
+          min: 300m
+          max: 600m
+        memory:
+          limit: 2Gi
+    roleGroups:
+      resources-from-role:
+        replicas: 1
+      resources-from-role-group:
+        replicas: 1
+        config:
+          resources:
+            cpu:
+              min: 400m
+              max: 800m
+            memory:
+              limit: 2560Mi
+      # Only cpu, so memory and heap have to stay at the role's 2Gi.
+      resources-from-pod-overrides:
+        podOverrides:
+          spec:
+            containers:
+              - name: trino
+                resources:
+                  requests:
+                    cpu: 310m
+                  limits:
+                    cpu: 610m
+{% for row in consts.rolegroups %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-{{ row.name }}
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+      containers:
+        - name: trino
+          resources:
+            requests:
+              $jig/exact: true
+              cpu: {{ row.cpu_min }}
+              memory: {{ row.memory }}
+            limits:
+              $jig/exact: true
+              cpu: "{{ row.cpu_max }}"
+              memory: {{ row.memory }}
+status:
+  readyReplicas: 1
+  replicas: 1
+{% endfor %}

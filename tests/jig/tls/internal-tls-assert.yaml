@@ -1,0 +1,13 @@
+# The keystore paths are what can be wrong: pointing at the server TLS material instead would have
+# coordinator and workers authenticate each other with the wrong CA.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  config.properties:
+    $jig/lines:
+      - internal-communication.https.keystore.path=/stackable/internal_tls/keystore.p12
+      - internal-communication.https.truststore.path=/stackable/internal_tls/truststore.p12

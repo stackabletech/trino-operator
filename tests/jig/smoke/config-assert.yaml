@@ -1,0 +1,76 @@
+# Only the settings the queries in `check-trino` would still pass without. Notably:
+# - `query.max-execution-time=5s` is declared nowhere: the operator derives it from the workers'
+#   `gracefulShutdownTimeout`.
+# - `shutdown.grace-period=30s` is an operator constant, deliberately unrelated to
+#   `gracefulShutdownTimeout`.
+# - The heap follows `consts.trino_memory`.
+# - Catalog credentials appear only as `${ENV:...}` placeholders, never as literals.
+{%- for role in ["coordinator", "worker"] %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  access-control.properties:
+    $jig/lines:
+      - access-control.name=opa
+      - opa.policy.batch-column-masking-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/batchColumnMasks
+      - opa.policy.batched-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/batch
+      - opa.policy.row-filters-uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/rowFilters
+      - opa.policy.uri=http\://opa-server.{{ namespace }}.svc.cluster.local\:8081/v1/data/trino/allow
+  config.properties:
+    $jig/lines:
+      - discovery.uri=https\://trino-coordinator-default-0.trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local\:8443
+      - internal-communication.https.keystore.path=/stackable/internal_tls/keystore.p12
+      - internal-communication.https.truststore.path=/stackable/internal_tls/truststore.p12
+      - internal-communication.shared-secret=${ENV\:INTERNAL_SECRET}
+{%- if role == "coordinator" %}
+      - http-server.authentication.type=PASSWORD
+      - node-scheduler.include-coordinator=false
+      - query.max-execution-time=5s
+{%- else %}
+      - shutdown.grace-period=30s
+{%- endif %}
+  # The rest of jvm.config is Trino's recommended tuning, which differs between versions.
+  jvm.config:
+    $jig/lines:
+      - "-Xms1638m"
+      - "-Xmx1638m"
+      - "-Djava.security.properties=/stackable/rwconfig/security.properties"
+      - "-javaagent:/stackable/jmx/jmx_prometheus_javaagent.jar=8081:/stackable/jmx/config.yaml"
+      - "-Djavax.net.ssl.trustStore=/stackable/client_tls/truststore.p12"
+{%- if dimensions.trino_version.version != "477" %}
+      - "--add-modules=jdk.incubator.vector"
+{%- endif %}
+  security.properties:
+    $jig/lines:
+      - networkaddress.cache.negative.ttl=0
+      - networkaddress.cache.ttl=30
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-{{ role }}-default-catalog
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  hive.properties:
+    $jig/lines:
+      - s3.aws-access-key=${ENV\:CATALOG_HIVE_S3_AWS_ACCESS_KEY}
+      - s3.aws-secret-key=${ENV\:CATALOG_HIVE_S3_AWS_SECRET_KEY}
+  iceberg.properties:
+    $jig/lines:
+      - s3.aws-access-key=${ENV\:CATALOG_ICEBERG_S3_AWS_ACCESS_KEY}
+      - s3.aws-secret-key=${ENV\:CATALOG_ICEBERG_S3_AWS_SECRET_KEY}
+  postgresql.properties:
+    $jig/lines:
+      - connection-password=${ENV\:POSTGRESQL_POSTGRESQL_DATABASE_PASSWORD}
+      - connection-user=${ENV\:POSTGRESQL_POSTGRESQL_DATABASE_USERNAME}
+  postgresqlgeneric.properties:
+    $jig/lines:
+      - connection-password=${ENV\:CATALOG_POSTGRESQLGENERIC_CONNECTION_PASSWORD}
+      - connection-user=${ENV\:CATALOG_POSTGRESQLGENERIC_CONNECTION_USER}
+{%- endfor %}

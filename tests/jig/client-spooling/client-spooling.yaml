@@ -1,0 +1,56 @@
+# With spooling configured, Trino hands a large result to the client as segments in S3, and the
+# client can read them.
+dimensions:
+  - trino_version: last
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+
+  - id: install-trino
+    needs: [install-garage]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+      - manifests: spooling-config-assert.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 tls"
+
+  - id: read-spooled-segment
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: read_spooled_segment.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+
+  - id: check-segments
+    needs: [read-spooled-segment]
+    timeout: 2m
+    steps:
+      - check: >-
+          kubectl -n {{ namespace }} exec deploy/garage -c s3-client --
+          curl --fail --silent --show-error
+          --aws-sigv4 "aws:amz:{{ consts.s3_region }}:s3"
+          --user "{{ consts.s3_access_key }}:{{ consts.s3_secret_key }}"
+          "http://127.0.0.1:3900/trino?list-type=2&prefix=spooling/"
+          | grep --only-matching '<KeyCount>[1-9][0-9]*</KeyCount>'

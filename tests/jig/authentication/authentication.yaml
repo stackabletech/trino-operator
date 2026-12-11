@@ -1,0 +1,102 @@
+# A coordinator with five AuthenticationClasses accepts a user from each, refuses a wrong password,
+# and picks up password file changes without a restart.
+dimensions:
+  - trino_version: last
+  - ldap_use_tls
+
+tasks:
+
+  - id: install-openldap
+    timeout: 5m
+    steps:
+      - manifests: openldap.yaml
+      - check:
+          program: check_bind.sh
+          pod: openldap-0
+          args: ["{{ namespace }}", "openldap", "integrationtest"]
+      - check:
+          program: check_bind.sh
+          pod: openldap-other-0
+          args: ["{{ namespace }}", "openldap-other", "integrationtest-other"]
+
+  - id: install-keycloak
+    timeout: 10m
+    steps:
+      - manifests: keycloak.yaml
+
+  - id: install-trino
+    needs: [install-openldap, install-keycloak]
+    timeout: 20m
+    steps:
+      - manifests: authentication-classes.yaml
+      - manifests: trino.yaml
+
+  - id: test-helper
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: password-logins
+    needs: [install-trino, test-helper]
+    timeout: 5m
+    steps:
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "test_user_1", "test_user_1", "accepted"]
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "test_user_2_other", "test_user_2_other", "accepted"]
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "integrationtest", "integrationtest", "accepted"]
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "integrationtest-other", "integrationtest-other", "accepted"]
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "test_user_1", "wrong", "refused"]
+
+  - id: oidc-login
+    needs: [install-trino, test-helper]
+    timeout: 5m
+    steps:
+      - check:
+          program: check_oauth_login.py
+          pod: trino-test-helper-0
+          args: ["https://trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local:8443/ui/"]
+
+  # A restarted coordinator would pass the logins too, so its UID tells a reread from a restart.
+  - id: hot-reload
+    needs: [password-logins]
+    timeout: 10m
+    vars:
+      coordinator_uid: {apiVersion: v1, kind: Pod, name: trino-coordinator-default-0, field: metadata.uid}
+    steps:
+      - patch:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: password-file-users
+          stringData:
+            hot_reloaded: hot_reloaded
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "hot_reloaded", "hot_reloaded", "accepted"]
+      - patch:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: password-file-users
+          data:
+            hot_reloaded: null
+      - check:
+          program: login.py
+          pod: trino-test-helper-0
+          args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "hot_reloaded", "hot_reloaded", "refused"]
+      - manifests: not-restarted-assert.yaml

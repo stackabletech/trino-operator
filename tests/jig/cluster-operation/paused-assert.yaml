@@ -1,0 +1,28 @@
+# The same replicas as stopped-assert.yaml on purpose: the CR now says `stopped: false`.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  replicas: 0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  replicas: 0
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  conditions[type=ReconciliationPaused]:
+    status: "True"

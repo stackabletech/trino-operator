@@ -1,0 +1,17 @@
+# Removing a rolegroup removes everything the operator created for it and leaves the other
+# rolegroup alone.
+dimensions:
+  - trino_version: last
+
+tasks:
+
+  - id: install-trino
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: remove-rolegroups
+    needs: [install-trino]
+    timeout: 10m
+    steps:
+      - manifests: trino-without-remove.yaml

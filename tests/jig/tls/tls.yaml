@@ -1,0 +1,40 @@
+# Trino serves what the CR asks for and refuses untrusted and unauthenticated clients, with and
+# without coordinator-to-worker TLS.
+dimensions:
+  - trino_version: last
+  - client_security
+  - use_internal_tls
+
+tasks:
+
+  - id: install-trino
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: check-internal-tls
+    needs: [install-trino]
+    if: dimensions.use_internal_tls
+    timeout: 5m
+    steps:
+      - manifests: internal-tls-assert.yaml
+
+  - id: test-helper
+    needs: [install-trino]
+    timeout: 10m
+    steps:
+      - manifests: test-helper.yaml
+
+  - id: check-tls
+    needs: [test-helper]
+    timeout: 5m
+    steps:
+      - run: >
+          kubectl cp -n {{ namespace }} untrusted-cert.crt
+          trino-test-helper-0:/stackable/untrusted-cert.crt
+      # With internal TLS, a worker that fails the handshake comes up ready but never registers.
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 {{ dimensions.client_security }}"
+      - run:
+          program: check_tls.py
+          pod: trino-test-helper-0
+          args: ["-n", "{{ namespace }}", "-m", "{{ dimensions.client_security }}"]

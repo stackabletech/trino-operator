@@ -1,0 +1,181 @@
+# Trino plans and executes queries that reach through OPA, Hive, HDFS and Garage.
+dimensions:
+  - trino_version
+  - hive_version
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+      # The taxi data check-s3.py builds its Hive table over.
+      - run: >
+          POD=$(kubectl -n {{ namespace }} get pod -l app=garage
+          -o jsonpath='{.items[0].metadata.name}') &&
+          kubectl cp -n {{ namespace }} -c s3-client yellow_tripdata_2021-07.csv $POD:/tmp &&
+          kubectl -n {{ namespace }} exec $POD -c s3-client --
+          curl --fail --silent --show-error
+          --aws-sigv4 "aws:amz:{{ consts.s3_region }}:s3"
+          --user "{{ consts.s3_access_key }}:{{ consts.s3_secret_key }}"
+          --upload-file /tmp/yellow_tripdata_2021-07.csv
+          http://127.0.0.1:3900/trino/taxi-data/yellow_tripdata_2021-07.csv
+
+  - id: install-postgres
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../postgres.yaml
+      - manifests: ../postgres-assert.yaml
+
+  - id: install-zookeeper
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: zookeeper.yaml
+
+  - id: install-hdfs
+    needs: [install-zookeeper]
+    timeout: 15m
+    steps:
+      - manifests: hdfs.yaml
+
+  - id: install-opa
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: opa.yaml
+      - manifests: ../opa-assert.yaml
+
+  - id: install-hive
+    needs: [install-hdfs, install-postgres, install-garage]
+    timeout: 15m
+    steps:
+      - manifests: hive.yaml
+
+  - id: install-trino
+    needs: [install-hive, install-opa]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+      - manifests: trino-assert.yaml
+      - manifests: config-assert.yaml
+
+  - id: test-helper
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  # Each script drops and recreates what it builds, so a retry starts clean.
+  - id: check-trino
+    needs: [test-helper]
+    timeout: 15m
+    steps:
+      - check:
+          program: check-active-workers.py
+          pod: trino-test-helper-0
+          args: ["-u", "admin", "-p", "admin", "-c", "trino-coordinator", "-w", "1"]
+      - check:
+          program: check-opa.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+      - check:
+          program: check-s3.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator", "-b", "trino"]
+      # `NodeInfo_StartTime` stands for any of Trino's native metrics.
+      - check:
+          http: http://trino-coordinator-default-metrics:8081/metrics
+          pod: trino-test-helper-0
+          response: {status: 200}
+      - check:
+          http: https://trino-coordinator-default-metrics:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          basic: {user: admin, password: admin}
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+      - check:
+          http: http://trino-worker-default-metrics:8081/metrics
+          pod: trino-test-helper-0
+          response: {status: 200}
+      - check:
+          http: https://trino-worker-default-metrics:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+      - check:
+          http: https://trino-coordinator:8443/v1/statement
+          pod: trino-test-helper-0
+          method: POST
+          insecure: true
+          headers: {x-trino-user: admin}
+          body: SELECT 1
+          response: {status: 401}
+        control:
+          basic: {user: admin, password: admin}
+          response: {status: 200}
+      - check:
+          http: https://trino-coordinator:8443/v1/statement
+          pod: trino-test-helper-0
+          method: POST
+          insecure: true
+          headers: {x-trino-user: admin}
+          basic: {user: admin, password: wrong}
+          body: SELECT 1
+          response: {status: 401}
+        control:
+          basic: {user: admin, password: admin}
+          response: {status: 200}
+
+  - id: scale-workers
+    needs: [check-trino]
+    timeout: 10m
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            workers:
+              roleGroups:
+                default:
+                  replicas: 2
+      - manifests: scaled-assert.yaml
+      - check:
+          program: check-active-workers.py
+          pod: trino-test-helper-0
+          args: ["-u", "admin", "-p", "admin", "-c", "trino-coordinator", "-w", "2"]
+      - check:
+          program: check-opa.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]
+      - check:
+          program: check-s3.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator", "-b", "trino"]
+      - check:
+          http: https://trino-worker-default-1.trino-worker-default-headless:8443/metrics
+          pod: trino-test-helper-0
+          insecure: true
+          headers: {x-trino-user: admin}
+          response: {status: 200, body: {$jig/contains: io_airlift_node_name_NodeInfo_StartTime}}
+
+  - id: check-containerdebug
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: >
+          kubectl exec -n {{ namespace }} --container trino trino-coordinator-default-0
+          -- cat /stackable/log/containerdebug-state.json | jq --exit-status '"valid JSON"'
+      - check: >
+          kubectl exec -n {{ namespace }} --container trino trino-worker-default-0
+          -- cat /stackable/log/containerdebug-state.json | jq --exit-status '"valid JSON"'
