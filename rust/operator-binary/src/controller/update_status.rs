@@ -116,10 +116,21 @@ fn build_status(
     trino: &v1alpha1::TrinoCluster,
     stateful_sets: Vec<StatefulSet>,
 ) -> v1alpha1::TrinoClusterStatus {
+    // A paused reconciliation succeeds without applying the spec, so the operator version which
+    // applied it keeps its value.
+    let reconciled_by_operator_version = if trino.spec.cluster_operation.reconciliation_paused {
+        trino
+            .status
+            .as_ref()
+            .and_then(|status| status.reconciled_by_operator_version.clone())
+    } else {
+        Some(built_info::PKG_VERSION.to_owned())
+    };
+
     v1alpha1::TrinoClusterStatus {
         conditions: build_cluster_conditions(trino, Some(stateful_sets)),
         observed_generation: trino.metadata.generation,
-        reconciled_by_operator_version: Some(built_info::PKG_VERSION.to_owned()),
+        reconciled_by_operator_version,
     }
 }
 
@@ -214,6 +225,37 @@ mod tests {
             Some(built_info::PKG_VERSION),
             status.reconciled_by_operator_version.as_deref()
         );
+    }
+
+    #[test]
+    fn paused_reconciliation_keeps_the_operator_version() {
+        let mut trino = trino(1);
+        trino.status = Some(build_status(&trino, vec![stateful_set(1, 1)]));
+        if let Some(status) = &mut trino.status {
+            status.reconciled_by_operator_version = Some("previous-version".to_owned());
+        }
+        trino.metadata.generation = Some(2);
+        trino.spec.cluster_operation.reconciliation_paused = true;
+
+        let status = build_status(&trino, vec![stateful_set(1, 1)]);
+
+        assert_eq!(Some(2), status.observed_generation);
+        assert_eq!(
+            Some("previous-version"),
+            status.reconciled_by_operator_version.as_deref()
+        );
+    }
+
+    /// Nothing was applied yet.
+    #[test]
+    fn paused_first_reconciliation_sets_no_operator_version() {
+        let mut trino = trino(1);
+        trino.spec.cluster_operation.reconciliation_paused = true;
+
+        let status = build_status(&trino, vec![stateful_set(1, 1)]);
+
+        assert_eq!(Some(1), status.observed_generation);
+        assert_eq!(None, status.reconciled_by_operator_version);
     }
 
     #[test]
