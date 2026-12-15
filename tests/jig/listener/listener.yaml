@@ -1,6 +1,8 @@
 # `listenerClass: external-unstable` makes the coordinator reachable through the address its Listener
 # publishes, and leaves every other Service internal.
 dimensions:
+  # Latest only, because the Listener and Services come from the operator, whatever the Trino
+  # version.
   - trino_version: last
 
 tasks:

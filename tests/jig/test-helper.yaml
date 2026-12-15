@@ -60,8 +60,8 @@ spec:
           volumeMounts:
             - name: tls
               mountPath: /stackable/tls
-          # 256Mi, because decoding one spooled result segment of about 44,000 rows peaks at about
-          # 85Mi.
+          # 256Mi leaves headroom for the client-spooling checks, which decode a whole spooled result
+          # segment in memory.
           resources:
             requests:
               cpu: "250m"

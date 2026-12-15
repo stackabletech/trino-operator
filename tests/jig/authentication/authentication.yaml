@@ -99,4 +99,6 @@ tasks:
           program: login.py
           pod: trino-test-helper-0
           args: ["trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local", "hot_reloaded", "hot_reloaded", "refused"]
+      # A restart set off by the last patch can come after the 401, so the UID has to hold a while.
       - manifests: not-restarted-assert.yaml
+        remains: 30s

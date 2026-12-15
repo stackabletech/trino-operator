@@ -24,8 +24,8 @@ dimensions:
     values: ["477", "481", "483"]
     default: "483"
 
-  # One dimension rather than a TLS flag and an authentication flag, because Trino only
-  # authenticates clients over TLS: authentication without TLS would be the same test as neither.
+  # One dimension rather than a TLS flag and an authentication flag: the operator refuses
+  # authentication without server TLS, so that combination has no cluster to test.
   client_security:
     values: ["none", "tls", "tls_auth"]
     default: "none"

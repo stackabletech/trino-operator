@@ -14,9 +14,8 @@ metadata:
 data:
   ADDRESS: http://trino-vector-aggregator:6123
 ---
-# Malformed events for the agent to tail. The agent repairs them instead of
-# droppping them, so `filteredInvalidEvents` staying at zero.
-# dropped them rather than that none arrived.
+# Malformed events for the agent to tail. The agent fills in the missing fields instead of
+# dropping them, so `filteredInvalidEvents` has to stay at zero.
 apiVersion: v1
 kind: ConfigMap
 metadata:

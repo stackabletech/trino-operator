@@ -77,6 +77,9 @@ tasks:
   #
   # owned-assert.yaml first, so an object that lost its labels or owner fails instead of escaping
   # the sweep.
+  #
+  # The kinds are listed by hand, not discovered: a kind the operator starts to own has to be added
+  # here and to owned-assert.yaml.
   - id: delete-owned-resources
     needs: [verify-cluster]
     timeout: 15m

@@ -31,8 +31,7 @@ for target in "${TARGETS[@]}"; do
     | awk -F'"' '/^jvm_gc_collection_seconds_count\{gc=/ { print $2 }' \
     | paste -sd, -)
 
-  # The reported max heap depends on the collector the JVM picks by CPU count: G1 reports about 0.6%
-  # high, Serial about 3.3% low. 5% covers both, and the closest expected values differ by 25%.
+  # The reported max heap depends on the collector the JVM picks by CPU count
   if ! echo "$actual $expected_mib" | awk '{
         expected = $2 * 1048576
         ratio = $1 / expected
