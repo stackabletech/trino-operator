@@ -1,0 +1,183 @@
+# Each user exists in only one directory, so a login shows which AuthenticationClass Trino used.
+#
+# With LDAP_CUSTOM_LDIF_DIR set the image creates nothing of its own, so the base entry is here too.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ldap-sa
+{%- if facts.cluster.openshift %}
+---
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-ldap-scc
+rules:
+  - apiGroups: ["security.openshift.io"]
+    resources: ["securitycontextconstraints"]
+    resourceNames: ["privileged"]
+    verbs: ["use"]
+---
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: use-ldap-scc
+subjects:
+  - kind: ServiceAccount
+    name: ldap-sa
+roleRef:
+  kind: Role
+  name: use-ldap-scc
+  apiGroup: rbac.authorization.k8s.io
+{%- endif %}
+{%- for suffix in ["", "-other"] %}
+{%- set server = "openldap" ~ suffix %}
+{%- set user = "integrationtest" ~ suffix %}
+---
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: {{ server }}-tls-{{ namespace }}
+spec:
+  backend:
+    autoTls:
+      ca:
+        autoGenerate: true
+        secret:
+          name: {{ server }}-tls-ca
+          namespace: "{{ namespace }}"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ server }}-ldifs
+data:
+  users.ldif: |
+    dn: dc=example,dc=org
+    objectClass: dcObject
+    objectClass: organization
+    dc: example
+    o: example
+
+    dn: ou=users,dc=example,dc=org
+    ou: users
+    objectClass: top
+    objectClass: organizationalUnit
+
+    dn: cn={{ user }},ou=users,dc=example,dc=org
+    objectClass: inetOrgPerson
+    objectClass: posixAccount
+    objectClass: shadowAccount
+    cn: {{ user }}
+    uid: {{ user }}
+    givenName: Stackable
+    sn: Integration-Test
+    mail: {{ user }}@stackable.de
+    uidNumber: 16842
+    gidNumber: 100
+    homeDirectory: /home/{{ user }}
+    loginShell: /bin/bash
+    userPassword: {{ user }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ server }}
+  labels:
+    app.kubernetes.io/name: {{ server }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ server }}
+  serviceName: {{ server }}
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ server }}
+    spec:
+      serviceAccountName: ldap-sa
+      # Without it, OpenShift refuses slappasswd: "Operation not permitted".
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: openldap
+          image: docker.io/bitnamilegacy/openldap:2.5
+          env:
+            - name: LDAP_ADMIN_USERNAME
+              value: admin
+            - name: LDAP_ADMIN_PASSWORD
+              value: admin
+            - name: LDAP_CUSTOM_LDIF_DIR
+              value: /ldifs
+            - name: LDAP_ENABLE_TLS
+              value: "yes"
+            - name: LDAP_TLS_CERT_FILE
+              value: /tls/tls.crt
+            - name: LDAP_TLS_KEY_FILE
+              value: /tls/tls.key
+            - name: LDAP_TLS_CA_FILE
+              value: /tls/ca.crt
+          ports:
+            - name: ldap
+              containerPort: 1389
+            - name: tls-ldap
+              containerPort: 1636
+          volumeMounts:
+            - name: ldifs
+              mountPath: /ldifs
+            - name: tls
+              mountPath: /tls
+          startupProbe:
+            tcpSocket:
+              port: 1389
+          readinessProbe:
+            tcpSocket:
+              port: 1389
+      volumes:
+        - name: ldifs
+          configMap:
+            name: {{ server }}-ldifs
+        - name: tls
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: {{ server }}-tls-{{ namespace }}
+                  secrets.stackable.tech/scope: pod
+              spec:
+                storageClassName: secrets.stackable.tech
+                accessModes:
+                  - ReadWriteOnce
+                resources:
+                  requests:
+                    storage: "1"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ server }}
+  labels:
+    app.kubernetes.io/name: {{ server }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: ldap
+      port: 1389
+      targetPort: ldap
+    - name: tls-ldap
+      port: 1636
+      targetPort: tls-ldap
+  selector:
+    app.kubernetes.io/name: {{ server }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ server }}
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1
+{%- endfor %}

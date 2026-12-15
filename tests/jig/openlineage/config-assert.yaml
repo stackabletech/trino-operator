@@ -1,0 +1,33 @@
+# Trino reads the event listener file only when `config.properties` names it.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  config.properties:
+    $jig/lines:
+      - event-listener.config-files=/stackable/rwconfig/event-listener.properties
+  event-listener.properties: |
+    event-listener.name=openlineage
+    openlineage-event-listener.job.name-format=trino-$QUERY_ID
+    openlineage-event-listener.namespace=default
+{%- if dimensions.openlineage_use_auth %}
+    openlineage-event-listener.transport.api-key=${file\:UTF-8\:/stackable/openlineage_auth/apiKey}
+{%- endif %}
+    openlineage-event-listener.transport.endpoint=/api/v1/lineage
+    openlineage-event-listener.transport.type=HTTP
+    openlineage-event-listener.transport.url={% if dimensions.openlineage_use_tls %}https{% else %}http{% endif %}\://openlineage-receiver.{{ namespace }}.svc.cluster.local\:5000
+    openlineage-event-listener.trino.uri=https\://trino-coordinator\:8443
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  event-listener.properties:
+    $jig/absent: true

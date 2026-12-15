@@ -1,0 +1,210 @@
+# Every object the delete-owned-resources sweep has to reach.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trino-serviceaccount
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: trino-rolebinding
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-worker
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-default
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-coordinator-default-catalog
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-worker-default
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-worker-default-catalog
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: listeners.stackable.tech/v1alpha1
+kind: Listener
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+    app.kubernetes.io/instance: trino
+    app.kubernetes.io/managed-by: trino.stackable.tech_trinocluster
+  ownerReferences:
+    - apiVersion: trino.stackable.tech/v1alpha1
+      controller: true
+      kind: TrinoCluster
+      name: trino

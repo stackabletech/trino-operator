@@ -1,0 +1,86 @@
+apiVersion: listeners.stackable.tech/v1alpha1
+kind: Listener
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  className: external-unstable
+status:
+  ingressAddresses:
+    # `https`, because the coordinator serves TLS by default.
+    - addressType: IP
+      ports:
+        https: {$jig/regex: '[0-9]+'}
+---
+# Only the Listener's Service is a NodePort. The rolegroup Services have to stay internal.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: NodePort
+  ports:
+    - name: https
+      port: 8443
+      nodePort: {$jig/regex: '[0-9]+'}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-coordinator-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-worker-default-metrics
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  type: ClusterIP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-coordinator
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  expectedPods: 1
+  currentHealthy: 1
+  disruptionsAllowed: 1
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: trino-worker
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  expectedPods: 1
+  currentHealthy: 1
+  disruptionsAllowed: 1

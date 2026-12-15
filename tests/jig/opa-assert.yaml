@@ -1,0 +1,12 @@
+# Rolled out on any number of nodes. `observedGeneration` keeps it from passing before the controller
+# has seen the DaemonSet, when 0 desired equals 0 ready.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: opa-server-default
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  observedGeneration: {$jig/sameAs: metadata.generation}
+  updatedNumberScheduled: {$jig/sameAs: status.desiredNumberScheduled}
+  numberAvailable: {$jig/sameAs: status.desiredNumberScheduled}
