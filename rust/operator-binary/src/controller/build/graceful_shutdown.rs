@@ -12,7 +12,7 @@ use stackable_operator::{
 
 use crate::{
     controller::{ValidatedCluster, ValidatedTrinoConfig},
-    crd::{DEFAULT_WORKER_GRACEFUL_SHUTDOWN_TIMEOUT, TrinoRole},
+    crd::{DEFAULT_WORKER_GRACEFUL_SHUTDOWN_TIMEOUT, ENV_INTERNAL_SECRET, TrinoRole},
 };
 
 /// Corresponds to "shutdown.grace-period", which defaults to 2 min.
@@ -74,6 +74,44 @@ fn min_worker_graceful_shutdown_timeout(
         .unwrap_or(DEFAULT_WORKER_GRACEFUL_SHUTDOWN_TIMEOUT)
 }
 
+/// Builds the script of the worker's preStop hook, which asks the worker to shut down gracefully.
+///
+/// The request authenticates with Trino's internal JWT (`X-Trino-Internal-Bearer`), which is signed
+/// with a key derived from `internal-communication.shared-secret`. Trino skips the authorization
+/// check for such requests, so no OPA rule is needed, and nobody who doesn't know the secret can
+/// trigger the shutdown. In particular the endpoint must not trust a caller-supplied user name
+/// (`X-Trino-User`), as every Pod that can reach the worker could send it.
+///
+/// The key derivation (HKDF-SHA256, empty salt, info `internal-communication`, 32 bytes) and the
+/// HS256 signature mirror `io.trino.server.InternalAuthenticationManager`.
+///
+/// Neither `curl -v` nor `set -x` may be used here, as both would write the token to the log.
+fn worker_pre_stop_script(
+    protocol: &str,
+    host: &str,
+    port: impl std::fmt::Display,
+    termination_grace_period_seconds: u64,
+) -> String {
+    let secret = ENV_INTERNAL_SECRET.as_ref();
+    // The curl does not block, but the worker process will terminate automatically once the
+    // graceful shutdown is complete. As the Pod gets a normal SIGTERM sent once the hook
+    // exited, we need to block this call for at least the same time terminationGracePeriodSeconds
+    // does, so that we don't kill the Pod before the terminationGracePeriodSeconds is reached.
+    formatdoc!(
+        r#"
+        base64url() {{ openssl base64 -A | tr '+/' '-_' | tr -d '='; }}
+        key_hex="$(printf '%s' "${{{secret}}}" | od -An -tx1 | tr -d ' \n')"
+        key="$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "hexkey:$key_hex" -kdfopt info:internal-communication -binary HKDF | od -An -tx1 | tr -d ' \n')"
+        header="$(printf '%s' '{{"alg":"HS256"}}' | base64url)"
+        payload="$(printf '{{"sub":"graceful-shutdown","exp":%s}}' "$(( $(date +%s) + 300 ))" | base64url)"
+        signature="$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$key" -binary | base64url)"
+        curl --silent --show-error --fail --insecure -X PUT -d '"SHUTTING_DOWN"' -H 'Content-type: application/json' -H "X-Trino-Internal-Bearer: $header.$payload.$signature" -H 'X-Trino-Source: Stackable data platform' {protocol}://{host}:{port}/v1/info/state >> /proc/1/fd/1 2>&1
+        echo 'Successfully sent graceful shutdown command' >> /proc/1/fd/1 2>&1
+        echo 'Sleeping {termination_grace_period_seconds} seconds' >> /proc/1/fd/1 2>&1
+        sleep {termination_grace_period_seconds}"#
+    )
+}
+
 pub fn add_graceful_shutdown_config(
     cluster: &ValidatedCluster,
     role: &TrinoRole,
@@ -106,25 +144,15 @@ pub fn add_graceful_shutdown_config(
                     exec: Some(ExecAction {
                         command: Some(vec![
                             "/bin/bash".to_string(),
-                            "-x".to_string(),
+                            // No `-x`: it would trace the internal secret and the token into the container log.
                             "-euo".to_string(),
                             "pipefail".to_string(),
                             "-c".to_string(),
-                            // The curl does not block, but the worker process will terminate automatically once the
-                            // graceful shutdown is complete. As the Pod gets a normal SIGTERM sent once the hook
-                            // exited, we need to block this call for at least the same time terminationGracePeriodSeconds
-                            // does, so that we don't kill the Pod before the terminationGracePeriodSeconds is reached.
-
-                            // FIXME: Once we have fully fledged OPA support we need to make sure that the user we choose here (e.g. admin)
-                            // has the permissions to trigger a graceful shutdown by e.g. inserting the needed OPA rules transparently.
-                            formatdoc!("
-                                curl -v --fail --insecure -X PUT -d '\"SHUTTING_DOWN\"' -H 'Content-type: application/json' -H 'X-Trino-User: graceful-shutdown-user' -H 'X-Trino-Source: Stackable data platform' {protocol}://{host}:{port}/v1/info/state >> /proc/1/fd/1 2>&1
-                                echo 'Successfully sent graceful shutdown command' >> /proc/1/fd/1 2>&1
-                                echo 'Sleeping {termination_grace_period_seconds} seconds' >> /proc/1/fd/1 2>&1
-                                sleep {termination_grace_period_seconds}",
-                                protocol = super::ports::exposed_protocol(cluster),
-                                host = "127.0.0.1",
-                                port = super::ports::exposed_port(cluster),
+                            worker_pre_stop_script(
+                                super::ports::exposed_protocol(cluster),
+                                "127.0.0.1",
+                                super::ports::exposed_port(cluster),
+                                termination_grace_period_seconds,
                             ),
                         ]),
                     }),
@@ -341,6 +369,12 @@ mod tests {
             .command
             .expect("the exec action has a command");
         assert!(command.iter().any(|arg| arg.contains("sleep 3670")));
+        assert!(
+            command
+                .iter()
+                .any(|arg| arg.contains("X-Trino-Internal-Bearer")),
+            "the hook authenticates with the internal JWT"
+        );
     }
 
     #[test]
@@ -371,5 +405,34 @@ mod tests {
         assert_eq!(spec.termination_grace_period_seconds, Some(900));
         // Coordinators do not get a graceful-shutdown pre-stop hook.
         assert!(trino_builder.build().lifecycle.is_none());
+    }
+
+    /// The shutdown request must authenticate with the internal JWT, not with a user name that any
+    /// Pod reaching the worker could send (security-quality#3).
+    #[test]
+    fn pre_stop_script_authenticates_with_internal_jwt() {
+        let script = worker_pre_stop_script("https", "127.0.0.1", 8443, 3670);
+
+        assert!(script.contains("X-Trino-Internal-Bearer: "));
+        assert!(script.contains("${INTERNAL_SECRET}"));
+        assert!(script.contains("info:internal-communication"));
+        assert!(
+            !script.contains("X-Trino-User") && !script.contains("graceful-shutdown-user"),
+            "the shutdown must not rely on a caller-supplied user name: {script}"
+        );
+        // These would write the token or the secret to the container log.
+        assert!(!script.contains("curl -v") && !script.contains("--verbose"));
+        assert!(script.contains("https://127.0.0.1:8443/v1/info/state"));
+        assert!(script.ends_with("sleep 3670"));
+    }
+
+    #[test]
+    fn pre_stop_script_is_valid_bash() {
+        let script = worker_pre_stop_script("http", "127.0.0.1", 8080, 70);
+        let status = std::process::Command::new("bash")
+            .args(["-n", "-c", &script])
+            .status()
+            .expect("bash is available");
+        assert!(status.success(), "invalid bash:\n{script}");
     }
 }
