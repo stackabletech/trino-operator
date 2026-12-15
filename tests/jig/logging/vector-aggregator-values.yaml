@@ -139,7 +139,7 @@ customConfig:
         .pod == "test-trino-worker-custom-log-config-0" &&
         .container == "prepare"
 
-    # Has to stay at zero: the agent drops the malformed events `prepared-logs` feeds in.
+    # Has to stay at zero: the agent repairs the malformed events `prepared-logs` feeds in.
     filteredInvalidEvents:
       type: filter
       inputs: [vector]

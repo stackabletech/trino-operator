@@ -3,7 +3,7 @@
 # necessarily registered yet.
 #
 #   check_workers.sh <namespace> <expected workers> none|tls|tls_auth [<pod> <base url>]
-#
+# `tls_auth` logs in as admin/admin, so a case using it needs that user in its password Secret.
 # By default the query goes from the coordinator's pod to localhost. `<pod>` and `<base url>` send it
 # from another pod to another address instead.
 set -euo pipefail
