@@ -1,0 +1,63 @@
+# A `deltaLake` TrinoCatalog can register an existing Delta Lake table, read it and delete from it.
+dimensions:
+  # The Stackable images carry the fix for trinodb/trino#28885, so no version needs
+  # `parquet.use-column-index=false`.
+  - trino_version
+  - hive_version: last
+  - s3_use_tls
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+      - manifests: s3.yaml
+
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+      - run: >-
+          ./upload_delta_table.sh {{ namespace }} {{ consts.s3_region }}
+          {{ consts.s3_access_key }} {{ consts.s3_secret_key }}
+
+  - id: install-postgres
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../postgres.yaml
+      - manifests: ../postgres-assert.yaml
+
+  - id: install-hive
+    needs: [install-postgres, install-garage]
+    timeout: 15m
+    steps:
+      - manifests: hive.yaml
+
+  - id: install-trino
+    needs: [install-hive]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls_auth"
+
+  - id: check-delta
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: check_delta.py
+          pod: trino-test-helper-0
+          args: ["-c", "trino-coordinator"]

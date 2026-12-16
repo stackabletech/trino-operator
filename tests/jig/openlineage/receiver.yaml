@@ -1,0 +1,155 @@
+# A stand-in OpenLineage backend that keeps every request body under /tmp/lineage/ for
+# check_lineage.sh. nginx discards the body on a `return`, so the lineage location proxies to a local
+# sink with `client_body_in_file_only`, which keeps the body as a file.
+{%- if dimensions.openlineage_use_tls %}
+---
+apiVersion: secrets.stackable.tech/v1alpha1
+kind: SecretClass
+metadata:
+  name: openlineage-tls-{{ namespace }}
+spec:
+  backend:
+    autoTls:
+      ca:
+        autoGenerate: true
+        secret:
+          name: openlineage-tls-ca
+          namespace: {{ namespace }}
+{%- endif %}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openlineage-receiver-config
+data:
+  nginx.conf: |
+    worker_processes  1;
+    error_log  /dev/stderr notice;
+    pid        /tmp/nginx.pid;
+    events { worker_connections 1024; }
+    http {
+      access_log            /dev/stdout;
+      client_body_temp_path /tmp/nginx-body;
+      proxy_temp_path       /tmp/nginx-proxy;
+      fastcgi_temp_path     /tmp/nginx-fastcgi;
+      uwsgi_temp_path       /tmp/nginx-uwsgi;
+      scgi_temp_path        /tmp/nginx-scgi;
+
+      server {
+        listen 127.0.0.1:8080;
+        location / { return 201; }
+      }
+
+      server {
+        listen 5000{% if dimensions.openlineage_use_tls %} ssl{% endif %};
+{%- if dimensions.openlineage_use_tls %}
+        ssl_certificate     /stackable/tls/tls.crt;
+        ssl_certificate_key /stackable/tls/tls.key;
+{%- endif %}
+        client_max_body_size 16m;
+
+        location = /api/v1/lineage {
+{%- if dimensions.openlineage_use_auth %}
+          # A 401 keeps no body, so check_lineage.sh only passes if the coordinator authenticated.
+          if ($http_authorization != "Bearer openlineage-test-token") { return 401; }
+{%- endif %}
+          client_body_in_file_only on;
+          client_body_temp_path    /tmp/lineage;
+          proxy_pass http://127.0.0.1:8080;
+        }
+
+        location / { return 204; }
+      }
+    }
+---
+# A StatefulSet, for a fixed pod name check-lineage can run in.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openlineage-receiver
+  labels:
+    app: openlineage-receiver
+spec:
+  replicas: 1
+  serviceName: openlineage-receiver
+  selector:
+    matchLabels:
+      app: openlineage-receiver
+  template:
+    metadata:
+      labels:
+        app: openlineage-receiver
+    spec:
+{%- if not facts.cluster.openshift %}
+      # The nginx-unprivileged group. On OpenShift the SCC assigns one.
+      securityContext:
+        fsGroup: 101
+{%- endif %}
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - containerPort: 5000
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+            - name: tmp
+              mountPath: /tmp
+{%- if dimensions.openlineage_use_tls %}
+            - name: tls
+              mountPath: /stackable/tls
+{%- endif %}
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: openlineage-receiver-config
+        - name: tmp
+          emptyDir: {}
+{%- if dimensions.openlineage_use_tls %}
+        - name: tls
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                annotations:
+                  secrets.stackable.tech/class: openlineage-tls-{{ namespace }}
+                  secrets.stackable.tech/scope: service=openlineage-receiver
+                  secrets.stackable.tech/format: tls-pem
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                resources:
+                  requests:
+                    storage: "1"
+                storageClassName: secrets.stackable.tech
+{%- endif %}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openlineage-receiver
+  labels:
+    app: openlineage-receiver
+spec:
+  selector:
+    app: openlineage-receiver
+  ports:
+    - name: http
+      port: 5000
+      targetPort: 5000
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openlineage-receiver
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  readyReplicas: 1
+  replicas: 1

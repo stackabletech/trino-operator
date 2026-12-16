@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-log-config
+data:
+  log.properties: |
+    io.trino=info
+    io.trino.server=debug
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trino-vector-aggregator-discovery
+data:
+  ADDRESS: http://trino-vector-aggregator:6123
+---
+# Malformed events for the agent to tail. The agent fills in the missing fields instead of
+# dropping them, so `filteredInvalidEvents` has to stay at zero.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prepared-logs
+data:
+  prepared-logs.airlift.json:
+    $jig/fromFile: prepared-logs.airlift.json

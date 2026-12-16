@@ -224,10 +224,49 @@ include::example$usage-guide/trino-secure-internal-tls.yaml[]
 <4> The `Secret` containing user and password combinations in plaintext
 <5> TLS mechanism
 
-Since Trino has internal and external communications running over a single port, this enables the HTTPS port but not expose it.
-Cluster access is only possible via HTTP.
+Every coordinator and worker announces an `https://` address on port 8443 (`internal-communication.https.required=true`), so tasks and the data exchanged between the nodes are sent over TLS.
+This also applies when `serverSecretClass` is `null`: the HTTPS port 8443 is then enabled for the internal traffic, but not exposed.
+NetworkPolicies or service mesh rules have to allow port 8443 between the Trino Pods.
+
+The coordinator connects to each node at its Pod FQDN (`<pod>.<statefulset>-headless.<namespace>.svc.cluster.local`).
+The certificate that node presents on its HTTPS port must be valid for that name: the server TLS certificate when `serverSecretClass` is set, otherwise the internal TLS certificate.
+If it is not, queries that run on workers fail.
+SecretClasses with the `autoTls` backend issue such certificates.
+If you override `node.internal-address-source` in `config.properties` (for example with `IP`), the nodes announce that address instead, and the certificate must cover it.
+
+If `serverSecretClass` is `null`, clients can only reach the cluster via HTTP:
 
 [source]
 ----
 ./trino.jar --debug --server http://172.18.0.3:31748 --user=admin
 ----
+
+==== Verify that the internal traffic is encrypted
+
+The following steps check on a local cluster, such as k3d or minikube, that coordinator and workers exchange tasks and data over TLS.
+They assume a TrinoCluster named `simple-trino` with internal TLS enabled, `serverSecretClass: null`, a `tpch` catalog, and a worker Pod `simple-trino-worker-default-0`.
+
+. Start a debug container with `tcpdump` in the worker Pod. It shares the Pod's network:
++
+[source,bash]
+----
+kubectl debug -it simple-trino-worker-default-0 --profile=netadmin --image=nicolaka/netshoot -- \
+  tcpdump -i any -nn -A 'tcp port 8080 or tcp port 8443'
+----
+
+. In a second terminal, run a query that reads a table, so that the coordinator sends tasks to the worker:
++
+[source,bash]
+----
+kubectl port-forward pod/simple-trino-coordinator-default-0 8080 &
+sleep 3
+./trino.jar --server http://localhost:8080 --user admin --execute 'SELECT count(*) FROM tpch.sf1.lineitem'
+----
+
+. Check the `tcpdump` output while the query runs:
++
+* The coordinator's Pod IP connects to port 8443 of the worker, and the payload is not readable: the connections start with a TLS handshake, and no `/v1/task` path appears in the output.
+* No task traffic goes to port 8080. Only the kubelet's health probes, which come from the node's IP and request `/v1/info`, use it.
+  When the worker shuts down, its preStop hook also sends a `PUT /v1/info/state` from `127.0.0.1` to port 8080.
+
+On a cluster without internal TLS, or with the property overridden to `false`, the same query shows readable `POST /v1/task/...` requests to port 8080 instead.

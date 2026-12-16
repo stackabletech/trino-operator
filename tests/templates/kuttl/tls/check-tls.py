@@ -1,7 +1,12 @@
 #!/usr/bin/env python
-import trino
 import argparse
 import json
+
+import trino
+
+
+class CheckError(Exception):
+    """A check did not get the outcome it expects."""
 
 
 def get_http_connection(host, user):
@@ -39,9 +44,32 @@ def test_query_failure(conn, query, expected_error, failure_message):
     cursor = conn.cursor()
     try:
         cursor.execute(query)
-        raise Exception(failure_message)
+        raise CheckError(failure_message)
     except expected_error:
         pass
+
+
+def test_query_result(conn, query, expected):
+    """Run a query that returns one value and compare it with the expected one."""
+    cursor = conn.cursor()
+    cursor.execute(query)
+    rows = cursor.fetchall()
+    if not rows or rows[0][0] != expected:
+        raise CheckError(f"'{query}' returned {rows}, expected {expected}")
+
+
+def test_node_uris(conn):
+    """Check that every active node announces an https URI."""
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT http_uri FROM system.runtime.nodes WHERE state = 'active' ORDER BY http_uri"
+    )
+    uris = [row[0] for row in cursor.fetchall()]
+    if not uris:
+        raise CheckError("No active nodes found")
+    other_uris = [uri for uri in uris if not uri.startswith("https://")]
+    if other_uris:
+        raise CheckError(f"Expected only https node URIs, got {uris}")
 
 
 def read_json(config_path):
@@ -83,6 +111,10 @@ if __name__ == "__main__":
     else:
         conn = get_http_connection(coordinator_host, "admin")
         test_query(conn, query)
+
+    test_query_result(conn, "SELECT count(*) FROM tpch.tiny.lineitem", 60175)
+    if conf["useInternalTls"]:
+        test_node_uris(conn)
 
     # We expect these to fail
     if conf["useAuthentication"]:

@@ -1,0 +1,32 @@
+# Resources arrive from the operator's default, the role, a rolegroup override and a podOverride,
+# each without leaking into the others, and the heap follows the resulting memory limit.
+#
+# `heap` is 80% of the memory limit rounded down to whole MiB. It is written out rather than
+# computed, because deriving it the way the operator does would assert nothing.
+consts:
+  rolegroups:
+    - {name: coordinator-resources-default,    cpu_min: 500m, cpu_max: "2",   memory: 4Gi, heap: 3276}
+    - {name: worker-resources-from-role,       cpu_min: 300m, cpu_max: 600m,  memory: 2Gi, heap: 1638}
+    - {name: worker-resources-from-role-group, cpu_min: 400m, cpu_max: 800m,  memory: 2560Mi, heap: 2048}
+    - {name: worker-resources-from-pod-overrides, cpu_min: 310m, cpu_max: 610m, memory: 2Gi, heap: 1638}
+
+dimensions:
+  - trino_version: last
+
+tasks:
+
+  - id: install-trino
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: check-heap
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - manifests: heap-assert.yaml
+      - run: >
+          ./check_heap.sh {{ namespace }}
+          {% for row in consts.rolegroups %}trino-{{ row.name }}-0:{{ row.heap }} {% endfor %}
+      # A rolegroup with too little memory comes up ready but never registers.
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 3 tls"

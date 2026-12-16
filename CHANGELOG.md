@@ -17,6 +17,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - Bump `stackable-operator` to 0.123.0 ([#981]).
+- Bump `stackable-operator` to 0.124.0 ([#986]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#986]).
 
 ### Fixed
 
@@ -35,10 +38,19 @@ All notable changes to this project will be documented in this file.
   showing the state of the last successful reconciliation, e.g. `Available=True` or
   `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
   as an Event ([#984]).
+- BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
+  traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
+  between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
+  certificates are. To keep plaintext traffic, set `internal-communication.https.required: "false"`
+  in the `config.properties` `configOverrides` of both roles ([#987]).
+- The Trino Pods and role group headless Services now also declare the port that
+  coordinator-worker traffic uses for the configured TLS settings ([#987]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
 [#984]: https://github.com/stackabletech/trino-operator/pull/984
+[#986]: https://github.com/stackabletech/trino-operator/pull/986
+[#987]: https://github.com/stackabletech/trino-operator/pull/987
 
 ## [26.11.0] - 2026-11-20
 

@@ -1,0 +1,85 @@
+# The Stackable Trino rules turn trino_policies.rego into the right decision for each operation.
+#
+# No user-info fetcher: the policies' group rules name only `users` and `banned-group`, which no
+# decision checked here depends on.
+dimensions:
+  - trino_version
+  - hive_version: last
+
+tasks:
+
+  - id: setup
+    steps:
+      - manifests: ../setup.yaml
+
+  - id: install-garage
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../garage.yaml
+
+  - id: install-postgres
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: ../postgres.yaml
+      - manifests: ../postgres-assert.yaml
+
+  - id: install-hive
+    needs: [install-postgres, install-garage]
+    timeout: 15m
+    steps:
+      - manifests: hive.yaml
+
+  - id: install-opa
+    needs: [setup]
+    timeout: 10m
+    steps:
+      - manifests: opa.yaml
+      - manifests: ../opa-assert.yaml
+
+  - id: install-trino
+    needs: [install-hive, install-opa]
+    timeout: 20m
+    steps:
+      - manifests: trino.yaml
+
+  - id: test-helper
+    needs: [setup]
+    timeout: 5m
+    steps:
+      - manifests: ../test-helper.yaml
+
+  - id: check-workers
+    needs: [install-trino]
+    timeout: 5m
+    steps:
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls_auth"
+
+  - id: check-opa
+    needs: [check-workers, test-helper]
+    timeout: 10m
+    steps:
+      - run:
+          program: check_opa.py
+          pod: trino-test-helper-0
+          args: ["-n", "{{ namespace }}"]
+
+  # A worker's graceful shutdown is an authorization decision too. The log line is its only trace,
+  # and only while the pod is terminating.
+  - id: graceful-shutdown
+    needs: [check-opa]
+    timeout: 5m
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            clusterOperation:
+              stopped: true
+      - check:
+          log: trino-worker-default-0
+          container: trino
+          contains: [{$jig/regex: '.*io.trino.server.NodeStateManager[ \t]*Shutdown requested.*'}]

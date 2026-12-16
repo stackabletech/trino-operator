@@ -1,0 +1,217 @@
+---
+apiVersion: authentication.stackable.tech/v1alpha1
+kind: AuthenticationClass
+metadata:
+  # Suffixed, because AuthenticationClass is cluster-scoped.
+  name: trino-logging-auth-{{ namespace }}
+spec:
+  provider:
+    static:
+      userCredentialsSecret:
+        name: test-users
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: test-users
+stringData:
+  admin: admin
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: test-trino
+spec:
+  image:
+{%- if dimensions.trino_version.custom_image %}
+    custom: "{{ dimensions.trino_version.custom_image }}"
+{%- endif %}
+    productVersion: "{{ dimensions.trino_version.version }}"
+    pullPolicy: IfNotPresent
+  clusterConfig:
+    catalogLabelSelector: {}
+    vectorAggregatorConfigMapName: trino-vector-aggregator-discovery
+    # Only for the password-file-updater container it adds, whose logging has to be wired up too.
+    authentication:
+      - authenticationClass: trino-logging-auth-{{ namespace }}
+  coordinators:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+    roleGroups:
+      automatic-log-config:
+        replicas: 1
+        config:
+          logging:
+            enableVectorAgent: true
+            containers:
+              trino:
+                loggers:
+                  io.trino:
+                    level: INFO
+              password-file-updater:
+                console:
+                  level: INFO
+                file:
+                  level: INFO
+                loggers:
+                  ROOT:
+                    level: INFO
+              vector:
+                console:
+                  level: INFO
+                file:
+                  level: INFO
+                loggers:
+                  ROOT:
+                    level: INFO
+              prepare:
+                console:
+                  level: INFO
+                file:
+                  level: INFO
+                loggers:
+                  ROOT:
+                    level: INFO
+        podOverrides:
+          spec:
+            containers:
+              - name: vector
+                volumeMounts:
+                  - name: prepared-logs
+                    mountPath: /stackable/log/prepared-logs
+            volumes:
+              - name: prepared-logs
+                configMap:
+                  name: prepared-logs
+      custom-log-config:
+        replicas: 1
+        config:
+          logging:
+            enableVectorAgent: true
+            containers:
+              trino:
+                custom:
+                  configMap: trino-log-config
+  workers:
+    config:
+      resources:
+        cpu:
+          min: "{{ consts.trino_cpu_min }}"
+          max: "{{ consts.trino_cpu_max }}"
+        memory:
+          limit: "{{ consts.trino_memory }}"
+      gracefulShutdownTimeout: 5s # Let the test run faster
+    roleGroups:
+      automatic-log-config:
+        replicas: 1
+        config:
+          logging:
+            enableVectorAgent: true
+            containers:
+              trino:
+                loggers:
+                  io.trino:
+                    level: INFO
+                  ROOT:
+                    level: ERROR
+              vector:
+                console:
+                  level: INFO
+                file:
+                  level: INFO
+                loggers:
+                  ROOT:
+                    level: INFO
+              prepare:
+                console:
+                  level: INFO
+                file:
+                  level: INFO
+                loggers:
+                  ROOT:
+                    level: INFO
+      custom-log-config:
+        replicas: 1
+        config:
+          logging:
+            enableVectorAgent: true
+            containers:
+              trino:
+                custom:
+                  configMap: trino-log-config
+---
+# The Vector sidecar settings that leave a ready container shipping nothing or mislabelled logs. A
+# mislabelled rolegroup would otherwise only show up later as an aggregator counter that did not move.
+{% for sidecar in consts.sidecars %}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: test-trino-{{ sidecar.role }}-{{ sidecar.group }}
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+{%- if sidecar.custom %}
+      # Both log-config paths produce logs, so only this mount shows `custom.configMap` was used.
+      volumes:
+        - name: log-config
+          configMap:
+            name: trino-log-config
+{%- endif %}
+      containers:
+        - name: vector
+          env:
+            - name: VECTOR_AGGREGATOR_ADDRESS
+              valueFrom:
+                configMapKeyRef:
+                  name: trino-vector-aggregator-discovery
+                  key: ADDRESS
+            - name: ROLE_NAME
+              value: {{ sidecar.role }}
+            - name: ROLE_GROUP_NAME
+              value: {{ sidecar.group }}
+            - name: CLUSTER_NAME
+              value: test-trino
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: LOG_DIR
+              value: /stackable/log
+status:
+  readyReplicas: 1
+  replicas: 1
+{% endfor %}
+---
+# The CR's loggers in Trino's `log.properties`, where ROOT is an empty key. Only the worker sets
+# ROOT, so one config used for both roles fails here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-trino-coordinator-automatic-log-config
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  log.properties:
+    $jig/lines:
+      - "=info"
+      - "io.trino=info"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-trino-worker-automatic-log-config
+  labels:
+    jig.stackable.tech/assertion: match
+data:
+  log.properties:
+    $jig/lines:
+      - "=error"
+      - "io.trino=info"
