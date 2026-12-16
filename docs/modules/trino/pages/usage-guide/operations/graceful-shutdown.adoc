@@ -1,12 +1,7 @@
 = Graceful shutdown
-:description: Graceful shutdown of Trino coordinators and workers, covering how running queries finish and why it requires OPA authorization.
+:description: Graceful shutdown of Trino coordinators and workers, covering how running queries finish and how the operator authenticates the shutdown request.
 
 You can configure the graceful shutdown as described in xref:concepts:operations/graceful_shutdown.adoc[].
-
-[WARNING]
-====
-Graceful shutdown only works if you enabled authorization using OPA. See <<Authorization requirements>> for details.
-====
 
 == Coordinators
 
@@ -57,6 +52,17 @@ noticed that all tasks are complete
 5. The `PreStop` hook will never return, but the JVM will be shut down by the graceful shutdown mechanism.
 6. If the graceful shutdown doesn't complete quick enough (e.g. a query runs longer than the graceful shutdown period), after `<graceful shutdown period> + 30s of step 2 + 30s of step 4 + 10s safety overhead` the Pod gets killed, regardless if it has shut down gracefully or not. This is achieved by setting `terminationGracePeriodSeconds` on the worker Pods. Currently running queries on the worker will fail and cannot be recovered.
 
+=== Authentication of the shutdown request
+
+The `PreStop` hook asks the worker to shut down by sending a request to the worker's `/v1/info/state` endpoint on `localhost`.
+The request carries a token that Trino uses for its internal communication.
+The hook derives the token from the internal shared secret (`internal-communication.shared-secret`), which the operator generates for every Trino cluster, stores in a Kubernetes Secret and passes to the Trino Pods only.
+It is valid for a few minutes and is never written to a file or to the log.
+
+Trino accepts such a request without consulting the authorization.
+Therefore no OPA rule and no `X-Trino-User` header is needed.
+Requests that do not carry a valid token, for example those of other Pods that can reach the worker, are rejected.
+
 == Shutdown triggers
 
 A shutdown operation can be triggered by multiple factors but a particularly important one is the renewal of the TLS certificates.
@@ -101,21 +107,25 @@ Keep in mind, that queries taking longer than the graceful shutdown period are n
 
 == Authorization requirements
 
-WARNING: When you are not using OPA for authorization, the user `graceful-shutdown-user` is not allowed to gracefully shut down workers.
-If you need graceful shutdown you need to use OPA or need to make sure `graceful-shutdown-user` is allowed to gracefully shut down workers (e.g. having you own authorizer or patching Trino).
+Graceful shutdown does not depend on your authorization configuration.
+It works with OPA and without authorization.
 
-In case you use OPA to authorize Trino requests, you need to make sure the user `graceful-shutdown-user` is authorized to trigger a graceful shutdown of the workers.
-
-If you use rules provided by Stackable, this permission is automatically granted.
-If you use your own custom rego rules, you can achieve this by adding the following rule to grant `graceful-shutdown-user` the permissions to issue a graceful shutdown.
+Earlier operator versions sent the request as the user `graceful-shutdown-user` and relied on an authorization rule that allowed this user to write system information.
+Remove such a rule from your custom Rego rules, if you added it following the documentation of an earlier version:
 
 [source,rego]
 ----
-# Allow graceful shutdown, see https://docs.stackable.tech/home/stable/trino/usage-guide/operations/graceful-shutdown/#_authorization_requirements
+# Not needed anymore, remove it.
 allow if {
   input.action.operation == "WriteSystemInformation"
   input.context.identity.user == "graceful-shutdown-user"
 }
 ----
 
-In case the user `graceful-shutdown-user` does not have the permission to gracefully shut down a worker, the error message `curl: (22) The requested URL returned error: 403 Forbidden` will be shown in the worker log and the worker will shut down immediately.
+The rule is not only unnecessary but also harmful.
+Workers do not authenticate users, they take the user name from the `X-Trino-User` header.
+With the rule in place, every client that can reach a worker can claim to be `graceful-shutdown-user` and shut the worker down.
+The rules provided by Stackable do not contain it anymore.
+
+NOTE: Consider also restricting which Pods can reach the ports of your Trino workers, for example with a Kubernetes `NetworkPolicy`.
+The operator does not create one.
