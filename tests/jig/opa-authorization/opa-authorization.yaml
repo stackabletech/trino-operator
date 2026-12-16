@@ -65,10 +65,22 @@ tasks:
           pod: trino-test-helper-0
           args: ["-n", "{{ namespace }}"]
 
-  # A worker's graceful shutdown is an authorization decision too. The log line is its only trace,
-  # and only while the pod is terminating.
+  # Nobody but the operator may shut a worker down. Workers take the user from the X-Trino-User
+  # header, so a request claiming the name the preStop hook used to send must be refused. This has
+  # to run before graceful-shutdown, which stops the cluster.
+  - id: check-worker-shutdown-refused
+    needs: [check-workers, test-helper]
+    timeout: 5m
+    steps:
+      - run:
+          program: check_worker_shutdown_refused.py
+          pod: trino-test-helper-0
+          args: ["-n", "{{ namespace }}"]
+
+  # The operator's own shutdown must still work, with no OPA rule for it: it authenticates with
+  # Trino's internal JWT. The log line is its only trace, and only while the pod is terminating.
   - id: graceful-shutdown
-    needs: [check-opa]
+    needs: [check-opa, check-worker-shutdown-refused]
     timeout: 5m
     steps:
       - patch:

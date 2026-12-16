@@ -3,3 +3,4 @@ apiVersion: kuttl.dev/v1beta1
 kind: TestStep
 commands:
   - script: kubectl cp -n $NAMESPACE ./check-opa.py trino-test-opa-0:/tmp || true
+  - script: kubectl cp -n $NAMESPACE ./check-worker-shutdown-refused.py trino-test-opa-0:/tmp || true
