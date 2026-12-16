@@ -104,13 +104,13 @@ fn worker_pre_stop_script(
     let key_derivation = if trino_version >= HKDF_INTERNAL_KEY_SINCE_TRINO_VERSION {
         formatdoc!(
             r#"
-            key_hex="$(printf '%s' "${{{secret}}}" | od -An -tx1 | tr -d ' \n')"
-            key="$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "hexkey:$key_hex" -kdfopt info:internal-communication -binary HKDF | od -An -tx1 | tr -d ' \n')""#
+            key_hex="$(printf '%s' "${{{secret}}}" | hex)"
+            key="$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "hexkey:$key_hex" -kdfopt info:internal-communication -binary HKDF | hex)""#
         )
     } else {
         formatdoc!(
             r#"
-            key="$(printf '%s' "${{{secret}}}" | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \n')""#
+            key="$(printf '%s' "${{{secret}}}" | openssl dgst -sha256 -binary | hex)""#
         )
     };
     // The curl does not block, but the worker process will terminate automatically once the
@@ -120,6 +120,7 @@ fn worker_pre_stop_script(
     formatdoc!(
         r#"
         base64url() {{ openssl base64 -A | tr '+/' '-_' | tr -d '='; }}
+        hex() {{ od -An -tx1 | tr -d ' \n'; }}
         {key_derivation}
         header="$(printf '%s' '{{"alg":"HS256"}}' | base64url)"
         payload="$(printf '{{"sub":"graceful-shutdown","exp":%s}}' "$(( $(date +%s) + 300 ))" | base64url)"
