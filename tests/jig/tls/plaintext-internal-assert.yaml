@@ -1,0 +1,38 @@
+{% for role in ["coordinator", "worker"] %}
+---
+# Without internal TLS, coordinator and workers talk to each other over 8080, even when clients use
+# 8443, so NetworkPolicies and service meshes built from the declared ports have to see it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino-{{ role }}-default-headless
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  ports:
+    - name: http
+      port: 8080
+      protocol: TCP
+    - name: https
+      port: 8443
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trino-{{ role }}-default
+  labels:
+    jig.stackable.tech/assertion: match
+spec:
+  template:
+    spec:
+      containers:
+        - name: trino
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: https
+              containerPort: 8443
+              protocol: TCP
+{% endfor %}

@@ -56,12 +56,12 @@ use crate::{
         shared_internal_secret_name, shared_spooling_secret_name,
     },
     crd::{
-        CONFIG_DIR_NAME, Container, ENV_INTERNAL_SECRET, ENV_SPOOLING_SECRET, HTTP_PORT,
-        HTTP_PORT_NAME, HTTPS_PORT, HTTPS_PORT_NAME, INTERNAL_SECRET_SECRET_KEY,
-        MAX_TRINO_LOG_FILES_SIZE, METRICS_PORT, METRICS_PORT_NAME, RW_CONFIG_DIR_NAME,
-        SPOOLING_SECRET_SECRET_KEY, STACKABLE_CLIENT_TLS_DIR, STACKABLE_INTERNAL_TLS_DIR,
-        STACKABLE_MOUNT_INTERNAL_TLS_DIR, STACKABLE_MOUNT_SERVER_TLS_DIR, STACKABLE_SERVER_TLS_DIR,
-        STACKABLE_TLS_STORE_PASSWORD, TrinoRole,
+        CONFIG_DIR_NAME, Container, ENV_INTERNAL_SECRET, ENV_SPOOLING_SECRET, HTTP_PORT_NAME,
+        HTTPS_PORT_NAME, INTERNAL_SECRET_SECRET_KEY, MAX_TRINO_LOG_FILES_SIZE, METRICS_PORT,
+        METRICS_PORT_NAME, RW_CONFIG_DIR_NAME, SPOOLING_SECRET_SECRET_KEY,
+        STACKABLE_CLIENT_TLS_DIR, STACKABLE_INTERNAL_TLS_DIR, STACKABLE_MOUNT_INTERNAL_TLS_DIR,
+        STACKABLE_MOUNT_SERVER_TLS_DIR, STACKABLE_SERVER_TLS_DIR, STACKABLE_TLS_STORE_PASSWORD,
+        TrinoRole,
     },
 };
 
@@ -514,21 +514,16 @@ fn container_ports(cluster: &ValidatedCluster) -> Vec<ContainerPort> {
         ..ContainerPort::default()
     }];
 
-    if cluster.server_tls_enabled() {
-        ports.push(ContainerPort {
-            name: Some(HTTPS_PORT_NAME.to_string()),
-            container_port: HTTPS_PORT.into(),
-            protocol: Some("TCP".to_string()),
-            ..ContainerPort::default()
-        });
-    } else {
-        ports.push(ContainerPort {
-            name: Some(HTTP_PORT_NAME.to_string()),
-            container_port: HTTP_PORT.into(),
-            protocol: Some("TCP".to_string()),
-            ..ContainerPort::default()
-        })
-    }
+    ports.extend(
+        build::ports::declared_ports(cluster)
+            .into_iter()
+            .map(|(name, port)| ContainerPort {
+                name: Some(name.to_string()),
+                container_port: port.into(),
+                protocol: Some("TCP".to_string()),
+                ..ContainerPort::default()
+            }),
+    );
 
     ports
 }
