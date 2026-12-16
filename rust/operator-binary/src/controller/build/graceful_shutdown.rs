@@ -21,6 +21,10 @@ use crate::{
 /// So we set it to 30 seconds, so the Pod termination takes at least 1 minute.
 const WORKER_SHUTDOWN_GRACE_PERIOD: Duration = Duration::from_secs(30);
 
+/// The first Trino version which derives the key of its internal JWTs from the shared secret with
+/// HKDF-SHA256 (trinodb/trino commit 207c4ecd77). Earlier versions use the SHA-256 hash of the secret.
+const HKDF_INTERNAL_KEY_SINCE_TRINO_VERSION: u16 = 480;
+
 /// Safety puffer to guarantee the graceful shutdown works every time.
 const WORKER_GRACEFUL_SHUTDOWN_SAFETY_OVERHEAD: Duration = Duration::from_secs(10);
 
@@ -82,17 +86,33 @@ fn min_worker_graceful_shutdown_timeout(
 /// trigger the shutdown. In particular the endpoint must not trust a caller-supplied user name
 /// (`X-Trino-User`), as every Pod that can reach the worker could send it.
 ///
-/// The key derivation (HKDF-SHA256, empty salt, info `internal-communication`, 32 bytes) and the
-/// HS256 signature mirror `io.trino.server.InternalAuthenticationManager`.
+/// The key derivation and the HS256 signature mirror `io.trino.server.InternalAuthenticationManager`,
+/// which derives the key differently depending on the Trino version:
+///
+/// - since Trino 480: HKDF-SHA256 (empty salt, info `internal-communication`, 32 bytes)
+/// - before: the SHA-256 hash of the secret
 ///
 /// Neither `curl -v` nor `set -x` may be used here, as both would write the token to the log.
 fn worker_pre_stop_script(
+    trino_version: u16,
     protocol: &str,
     host: &str,
     port: impl std::fmt::Display,
     termination_grace_period_seconds: u64,
 ) -> String {
     let secret = ENV_INTERNAL_SECRET.as_ref();
+    let key_derivation = if trino_version >= HKDF_INTERNAL_KEY_SINCE_TRINO_VERSION {
+        formatdoc!(
+            r#"
+            key_hex="$(printf '%s' "${{{secret}}}" | od -An -tx1 | tr -d ' \n')"
+            key="$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "hexkey:$key_hex" -kdfopt info:internal-communication -binary HKDF | od -An -tx1 | tr -d ' \n')""#
+        )
+    } else {
+        formatdoc!(
+            r#"
+            key="$(printf '%s' "${{{secret}}}" | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \n')""#
+        )
+    };
     // The curl does not block, but the worker process will terminate automatically once the
     // graceful shutdown is complete. As the Pod gets a normal SIGTERM sent once the hook
     // exited, we need to block this call for at least the same time terminationGracePeriodSeconds
@@ -100,8 +120,7 @@ fn worker_pre_stop_script(
     formatdoc!(
         r#"
         base64url() {{ openssl base64 -A | tr '+/' '-_' | tr -d '='; }}
-        key_hex="$(printf '%s' "${{{secret}}}" | od -An -tx1 | tr -d ' \n')"
-        key="$(openssl kdf -keylen 32 -kdfopt digest:SHA256 -kdfopt "hexkey:$key_hex" -kdfopt info:internal-communication -binary HKDF | od -An -tx1 | tr -d ' \n')"
+        {key_derivation}
         header="$(printf '%s' '{{"alg":"HS256"}}' | base64url)"
         payload="$(printf '{{"sub":"graceful-shutdown","exp":%s}}' "$(( $(date +%s) + 300 ))" | base64url)"
         signature="$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$key" -binary | base64url)"
@@ -149,6 +168,7 @@ pub fn add_graceful_shutdown_config(
                             "pipefail".to_string(),
                             "-c".to_string(),
                             worker_pre_stop_script(
+                                cluster.numeric_product_version,
                                 super::ports::exposed_protocol(cluster),
                                 "127.0.0.1",
                                 super::ports::exposed_port(cluster),
@@ -411,7 +431,7 @@ mod tests {
     /// Pod reaching the worker could send (security-quality#3).
     #[test]
     fn pre_stop_script_authenticates_with_internal_jwt() {
-        let script = worker_pre_stop_script("https", "127.0.0.1", 8443, 3670);
+        let script = worker_pre_stop_script(481, "https", "127.0.0.1", 8443, 3670);
 
         assert!(script.contains("X-Trino-Internal-Bearer: "));
         assert!(script.contains("${INTERNAL_SECRET}"));
@@ -426,9 +446,57 @@ mod tests {
         assert!(script.ends_with("sleep 3670"));
     }
 
+    /// Trino changed the derivation of the internal JWT key in 480. Using the wrong one makes the
+    /// worker reject the shutdown request with a 401, which fails the hook.
+    #[test]
+    fn pre_stop_script_derives_the_key_like_the_trino_version() {
+        for version in [451, 477, 479] {
+            let script = worker_pre_stop_script(version, "https", "127.0.0.1", 8443, 70);
+            assert!(!script.contains("openssl kdf"), "Trino {version}: {script}");
+        }
+        for version in [480, 481, 483] {
+            let script = worker_pre_stop_script(version, "https", "127.0.0.1", 8443, 70);
+            assert!(script.contains("openssl kdf"), "Trino {version}: {script}");
+        }
+    }
+
+    /// Runs the key derivation for real. The expected keys are those Trino accepts for the secret
+    /// `testsecret`: verified against Trino 477 and 481 respectively.
+    #[test]
+    fn pre_stop_script_computes_the_key_trino_expects() {
+        for (version, expected_key) in [
+            (
+                477,
+                "59953998e54a579be74c1b7344cd55c64981451b066a35c9d7baf5497f16d865",
+            ),
+            (
+                481,
+                "cf37d2c2b75e0075985171bb4892d1eaef6dc650011c2bda9d364e21b70964e7",
+            ),
+        ] {
+            let script = worker_pre_stop_script(version, "https", "127.0.0.1", 8443, 70);
+            let until_key: Vec<&str> = script
+                .lines()
+                .take_while(|line| !line.starts_with("header="))
+                .collect();
+            let output = std::process::Command::new("bash")
+                .args(["-euo", "pipefail", "-c"])
+                .arg(format!("{}\nprintf '%s' \"$key\"", until_key.join("\n")))
+                .env("INTERNAL_SECRET", "testsecret")
+                .output()
+                .expect("bash is available");
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(
+                String::from_utf8(output.stdout).expect("the key is hex"),
+                expected_key,
+                "Trino {version}"
+            );
+        }
+    }
+
     #[test]
     fn pre_stop_script_is_valid_bash() {
-        let script = worker_pre_stop_script("http", "127.0.0.1", 8080, 70);
+        let script = worker_pre_stop_script(481, "http", "127.0.0.1", 8080, 70);
         let status = std::process::Command::new("bash")
             .args(["-n", "-c", &script])
             .status()
