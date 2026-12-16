@@ -463,6 +463,10 @@ mod tests {
     /// Runs the key derivation for real. The expected keys are those Trino accepts for the secret
     /// `testsecret`: verified against Trino 477 and 481 respectively.
     #[test]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "needs OpenSSL >= 3 (`openssl kdf`), macOS ships LibreSSL which doesn't have kdf"
+    )]
     fn pre_stop_script_computes_the_key_trino_expects() {
         for (version, expected_key) in [
             (
