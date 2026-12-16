@@ -10415,7 +10415,7 @@ rec {
       };
       "stackable-trino-operator" = rec {
         crateName = "stackable-trino-operator";
-        version = "26.7.0";
+        version = "26.7.1";
         edition = "2024";
         crateBin = [
           {

@@ -7,18 +7,18 @@ releases:
     description: Integration test
     products:
       commons:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       secret:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       listener:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       zookeeper:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       hdfs:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       hive:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       opa:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
       trino:
-        operatorVersion: 26.7.0
+        operatorVersion: 26.7.1
