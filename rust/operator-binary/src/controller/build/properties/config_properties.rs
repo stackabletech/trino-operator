@@ -655,21 +655,18 @@ mod tests {
     /// turn it off.
     #[test]
     fn config_override_of_internal_https_required_wins() {
-        for internal_secret_class in ["tls", "null"] {
-            let cluster = validated_cluster_from_yaml(&tls_yaml(
-                "tls",
-                internal_secret_class,
-                &format!("{{{INTERNAL_COMMUNICATION_HTTPS_REQUIRED}: \"false\"}}"),
-            ));
-            let props = build_for(&cluster, TrinoRole::Worker);
-            assert_eq!(
-                props
-                    .get(INTERNAL_COMMUNICATION_HTTPS_REQUIRED)
-                    .map(String::as_str),
-                Some("false"),
-                "internalSecretClass {internal_secret_class}"
-            );
-        }
+        let cluster = validated_cluster_from_yaml(&tls_yaml(
+            "tls",
+            "tls",
+            &format!("{{{INTERNAL_COMMUNICATION_HTTPS_REQUIRED}: \"false\"}}"),
+        ));
+        let props = build_for(&cluster, TrinoRole::Worker);
+        assert_eq!(
+            props
+                .get(INTERNAL_COMMUNICATION_HTTPS_REQUIRED)
+                .map(String::as_str),
+            Some("false")
+        );
     }
 
     #[test]

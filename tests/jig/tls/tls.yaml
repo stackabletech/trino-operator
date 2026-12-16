@@ -19,6 +19,13 @@ tasks:
     steps:
       - manifests: internal-tls-assert.yaml
 
+  - id: check-plaintext-internal
+    needs: [install-trino]
+    if: dimensions.client_security != "none" and not dimensions.use_internal_tls
+    timeout: 5m
+    steps:
+      - manifests: plaintext-internal-assert.yaml
+
   - id: test-helper
     needs: [install-trino]
     timeout: 10m

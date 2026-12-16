@@ -31,11 +31,19 @@ pub(crate) fn exposed_protocol(cluster: &ValidatedCluster) -> &'static str {
 /// The HTTP(S) ports declared on the Trino Pods and role group headless Services, as
 /// `(name, port)` pairs.
 ///
-/// HTTP is declared unless server TLS is enabled. HTTPS is declared when server or internal TLS is
-/// enabled: with internal TLS only, clients use HTTP while coordinator-worker traffic uses HTTPS.
+/// A port is declared when clients or coordinator-worker traffic use it:
+///
+/// - no TLS: `http` (8080) for both.
+/// - internal TLS only: `http` for clients, `https` (8443) for coordinator-worker traffic.
+/// - server TLS only: `https` for clients, `http` for coordinator-worker traffic.
+/// - server and internal TLS: `https` for both.
+///
+/// With server and internal TLS, Trino still serves plaintext HTTP on 8080, because the operator
+/// does not set `http-server.http.enabled` to `false`. Nothing uses that port, so it is not
+/// declared, but it is open on every Pod. This is a known gap, not a design decision.
 pub(crate) fn declared_ports(cluster: &ValidatedCluster) -> Vec<(&'static str, Port)> {
     let mut ports = Vec::new();
-    if !cluster.server_tls_enabled() {
+    if !cluster.server_tls_enabled() || !cluster.internal_tls_enabled() {
         ports.push((HTTP_PORT_NAME, HTTP_PORT));
     }
     if cluster.server_tls_enabled() || cluster.internal_tls_enabled() {
@@ -53,12 +61,12 @@ mod tests {
         tls_yaml, validated_cluster_from_yaml,
     };
 
-    /// With internal TLS only, coordinator-worker traffic runs over HTTPS, so the HTTPS port must
-    /// be declared next to the client-facing HTTP port.
+    /// Clients and coordinator-worker traffic can use different ports, and each port in use must
+    /// be declared.
     #[rstest]
     #[case::no_tls("null", "null", vec![(HTTP_PORT_NAME, HTTP_PORT)])]
     #[case::internal_tls_only("null", "tls", vec![(HTTP_PORT_NAME, HTTP_PORT), (HTTPS_PORT_NAME, HTTPS_PORT)])]
-    #[case::server_tls_only("tls", "null", vec![(HTTPS_PORT_NAME, HTTPS_PORT)])]
+    #[case::server_tls_only("tls", "null", vec![(HTTP_PORT_NAME, HTTP_PORT), (HTTPS_PORT_NAME, HTTPS_PORT)])]
     #[case::server_and_internal_tls("tls", "tls", vec![(HTTPS_PORT_NAME, HTTPS_PORT)])]
     fn declared_ports_follow_tls(
         #[case] server_secret_class: &str,

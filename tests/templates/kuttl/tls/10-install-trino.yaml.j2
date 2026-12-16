@@ -99,6 +99,7 @@ spec:
         replicas: 1
   workers:
     config:
+      # Also the coordinator's query.max-execution-time, so it has to outlast the lineitem query in check-tls.py.
       gracefulShutdownTimeout: 1m
       logging:
         enableVectorAgent: {{ lookup('env', 'VECTOR_AGGREGATOR') | length > 0 }}
