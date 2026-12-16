@@ -28,10 +28,18 @@ All notable changes to this project will be documented in this file.
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Trino cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#981]).
+- BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
+  traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
+  between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
+  certificates are. To keep plaintext traffic, set `internal-communication.https.required: "false"`
+  in the `config.properties` `configOverrides` of both roles ([#987]).
+- The Trino Pods and role group headless Services now also declare the port that
+  coordinator-worker traffic uses for the configured TLS settings ([#987]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
 [#986]: https://github.com/stackabletech/trino-operator/pull/986
+[#987]: https://github.com/stackabletech/trino-operator/pull/987
 
 ## [26.11.0] - 2026-11-20
 
