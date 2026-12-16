@@ -1,5 +1,5 @@
 # Walks the cluster through running -> stopped -> paused -> running, then deletes every object the
-# operator owns and requires each back.
+# operator owns and requires each back. At the end, a reconciliation is made to fail and to recover.
 dimensions:
   - trino_version: last
 
@@ -120,4 +120,50 @@ tasks:
       - delete: {apiVersion: listeners.stackable.tech/v1alpha1, kind: Listener, metadata: *owned}
         recreated: 30s
       - manifests: running-assert.yaml
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"
+
+  # An AuthenticationClass which does not exist lets every reconciliation fail in the dereference
+  # step. The Pods keep running, because nothing is applied.
+  #
+  # The pause is only there to give the failed reconciliation a status change to assert on.
+  - id: fail-reconciliation
+    needs: [delete-owned-resources]
+    timeout: 5m
+    vars:
+      applied_generation:
+        apiVersion: trino.stackable.tech/v1alpha1
+        kind: TrinoCluster
+        name: trino
+        field: status.observedGeneration
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            clusterConfig:
+              authentication:
+                - authenticationClass: missing-authentication-class
+            clusterOperation:
+              stopped: false
+              reconciliationPaused: true
+      - manifests: failed-assert.yaml
+
+  - id: fix-reconciliation
+    needs: [fail-reconciliation]
+    timeout: 20m
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            clusterConfig:
+              authentication: []
+            clusterOperation:
+              stopped: false
+              reconciliationPaused: false
+      - manifests: reconciled-assert.yaml
       - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 tls"
