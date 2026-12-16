@@ -61,7 +61,7 @@ It is valid for a few minutes and is never written to a file or to the log.
 
 Trino accepts such a request without consulting the authorization.
 Therefore no OPA rule and no `X-Trino-User` header is needed.
-Requests that do not carry a valid token, for example those of other Pods that can reach the worker, are rejected.
+Requests that do not carry a valid token, for example those of other Pods that can reach the worker, are subject to the normal authorization check for writing system information. The default access control and the Stackable Rego rules deny them.
 
 == Shutdown triggers
 
