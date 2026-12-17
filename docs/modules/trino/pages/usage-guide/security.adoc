@@ -235,7 +235,9 @@ The Trino Pods listen on these HTTP(S) ports, depending on the TLS settings (the
 * Server TLS only: 8443 (HTTPS) for clients, 8080 (HTTP) for coordinator-worker traffic.
 * Server and internal TLS (the default): only 8443 (HTTPS). The operator sets `http-server.http.enabled=false`, so nothing listens on 8080.
 
-To keep plaintext coordinator-worker traffic while server TLS is enabled, set both of these in the `config.properties` `configOverrides` of both roles:
+To keep plaintext coordinator-worker traffic, set `internal-communication.https.required: "false"` in the `config.properties` `configOverrides` of both roles.
+With `serverSecretClass` set to `null`, that override is enough, because port 8080 stays open for clients.
+With server TLS enabled, set `http-server.http.enabled: "true"` as well:
 
 [source,yaml]
 ----
