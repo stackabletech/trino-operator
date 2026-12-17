@@ -228,6 +228,27 @@ Every coordinator and worker announces an `https://` address on port 8443 (`inte
 This also applies when `serverSecretClass` is `null`: the HTTPS port 8443 is then enabled for the internal traffic, but not exposed.
 NetworkPolicies or service mesh rules have to allow port 8443 between the Trino Pods.
 
+The Trino Pods listen on these HTTP(S) ports, depending on the TLS settings (the metrics port is not affected):
+
+* No TLS: 8080 (HTTP) for clients and coordinator-worker traffic.
+* Internal TLS only: 8080 (HTTP) for clients, 8443 (HTTPS) for coordinator-worker traffic.
+* Server TLS only: 8443 (HTTPS) for clients, 8080 (HTTP) for coordinator-worker traffic.
+* Server and internal TLS (the default): only 8443 (HTTPS). The operator sets `http-server.http.enabled=false`, so nothing listens on 8080.
+
+To keep plaintext coordinator-worker traffic while server TLS is enabled, set both of these in the `config.properties` `configOverrides` of both roles:
+
+[source,yaml]
+----
+configOverrides:
+  config.properties:
+    internal-communication.https.required: "false"
+    http-server.http.enabled: "true"
+----
+
+With both TLS settings on, `internal-communication.https.required: "false"` alone makes the Pods fail to start, because the HTTP connector the nodes would announce is disabled.
+The operator does not read these overrides: it neither declares port 8080 on the Pods and headless Services nor offers it on the Listener.
+NetworkPolicies, or `podOverrides` that declare the port, have to cover 8080.
+
 The coordinator connects to each node at its Pod FQDN (`<pod>.<statefulset>-headless.<namespace>.svc.cluster.local`).
 The certificate that node presents on its HTTPS port must be valid for that name: the server TLS certificate when `serverSecretClass` is set, otherwise the internal TLS certificate.
 If it is not, queries that run on workers fail.

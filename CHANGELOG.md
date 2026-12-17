@@ -35,16 +35,26 @@ All notable changes to this project will be documented in this file.
 - BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
   traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
   between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
-  certificates are. To keep plaintext traffic, set `internal-communication.https.required: "false"`
-  in the `config.properties` `configOverrides` of both roles ([#987]).
+  certificates are. To keep plaintext traffic while server TLS is enabled, set both
+  `internal-communication.https.required: "false"` and `http-server.http.enabled: "true"` in the
+  `config.properties` `configOverrides` of both roles. With `serverSecretClass` and
+  `internalSecretClass` both set, `internal-communication.https.required: "false"` alone makes the
+  Pods fail to start. The operator then neither declares port 8080 on the Pods and headless Services
+  nor offers it on the Listener, so NetworkPolicies or `podOverrides` have to cover it ([#987]).
 - The Trino Pods and role group headless Services now also declare the port that
   coordinator-worker traffic uses for the configured TLS settings ([#987]).
+- BREAKING: With `spec.clusterConfig.tls.serverSecretClass` and `internalSecretClass` both set (the
+  default), Trino no longer listens for plaintext HTTP on port 8080. Nothing used that port, but it
+  was open on every Pod. To turn it back on, set `http-server.http.enabled: "true"` in the
+  `config.properties` `configOverrides`. The operator then neither declares port 8080 on the Pods and
+  headless Services nor offers it on the Listener ([#992]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
 [#986]: https://github.com/stackabletech/trino-operator/pull/986
 [#987]: https://github.com/stackabletech/trino-operator/pull/987
 [#990]: https://github.com/stackabletech/trino-operator/pull/990
+[#992]: https://github.com/stackabletech/trino-operator/pull/992
 
 ## [26.11.0] - 2026-11-20
 

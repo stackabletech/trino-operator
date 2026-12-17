@@ -44,7 +44,13 @@ tasks:
       - run:
           program: check_tls.py
           pod: trino-test-helper-0
-          args: ["-n", "{{ namespace }}", "-m", "{{ dimensions.client_security }}"]
+          args:
+            - "-n"
+            - "{{ namespace }}"
+            - "-m"
+            - "{{ dimensions.client_security }}"
+            - "--internal-tls"
+            - "{{ dimensions.use_internal_tls }}"
 
   # With internal TLS, every node has to announce an https:// URI: that URI is where the coordinator
   # sends tasks and the workers exchange data. Registration goes over the HTTPS discovery.uri either
@@ -65,3 +71,33 @@ tasks:
       - run: >
           {{ test_dir }}/check_query.sh {{ namespace }} {{ dimensions.client_security }} 60175
           "SELECT count(*) FROM tpch.tiny.lineitem"
+
+  # With server and internal TLS both on, clients, probes, the preStop hook and coordinator-worker
+  # traffic all use 8443, so nothing may listen for plaintext HTTP on 8080: a port that is not
+  # declared on the Pod or the headless Service, yet reachable from any Pod. 8443 answering on the
+  # same host first shows that a refusal on 8080 is the closed port, not an unreachable Pod.
+  - id: check-http-closed
+    needs: [check-tls]
+    if: dimensions.client_security != "none" and dimensions.use_internal_tls
+    timeout: 5m
+    steps:
+      - run:
+          http: https://trino-coordinator-default-0.trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local:8443/v1/info
+          pod: trino-test-helper-0
+          insecure: true
+          response:
+            status: 200
+      - run:
+          http: http://trino-coordinator-default-0.trino-coordinator-default-headless.{{ namespace }}.svc.cluster.local:8080/v1/info
+          pod: trino-test-helper-0
+        rejected: connection refused
+      - run:
+          http: https://trino-worker-default-0.trino-worker-default-headless.{{ namespace }}.svc.cluster.local:8443/v1/info
+          pod: trino-test-helper-0
+          insecure: true
+          response:
+            status: 200
+      - run:
+          http: http://trino-worker-default-0.trino-worker-default-headless.{{ namespace }}.svc.cluster.local:8080/v1/info
+          pod: trino-test-helper-0
+        rejected: connection refused
