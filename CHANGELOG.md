@@ -4,7 +4,158 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add the `config.containerdebug` field to roles and role groups ([#967]).
+
+### Changed
+
+- Bump `stackable-operator` to 0.123.0 ([#981]).
+- Bump `stackable-operator` to 0.124.0 ([#986]).
+- All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
+  capabilities, so product Pods meet the `restricted` Pod Security Standard ([#986]).
+
+### Fixed
+
+- Fresh clusters created with `clusterOperation.reconciliationPaused` set to `true` no longer put
+  the operator into an endless reconciliation loop ([#981]).
+- The Trino container now reports the exit status of the Trino process. Previously the
+  status was discarded and the container always exited `0`, so a crashed Trino was reported to
+  Kubernetes as a clean exit. A container terminated by `SIGTERM` on Pod deletion now reports
+  `143`, which `kubectl` shows as `Reason: Error` ([#981]).
+- A `TrinoCluster` with a non-ASCII `spec.image.productVersion` or custom image tag no longer
+  crashes the operator. Resolving the product image panicked when it truncated the version label
+  at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
+  stopped the reconciliation of every Trino cluster until the object was deleted. The object
+  is now rejected with a reconciliation error ([#981]).
+- BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
+  traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
+  between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
+  certificates are. To keep plaintext traffic, set `internal-communication.https.required: "false"`
+  in the `config.properties` `configOverrides` of both roles ([#987]).
+- The Trino Pods and role group headless Services now also declare the port that
+  coordinator-worker traffic uses for the configured TLS settings ([#987]).
+
+[#967]: https://github.com/stackabletech/trino-operator/pull/967
+[#981]: https://github.com/stackabletech/trino-operator/pull/981
+[#986]: https://github.com/stackabletech/trino-operator/pull/986
+[#987]: https://github.com/stackabletech/trino-operator/pull/987
+
 ## [26.7.1] - 2026-12-16
+
+This release only contains dependency updates.
+
+## [26.11.0] - 2026-11-20
+
+## [26.11.0-rc1] - 2026-11-19
+
+### Added
+
+- Add `spec.clusterConfig.lineage` to emit [OpenLineage](https://openlineage.io/) lineage events ([#914]).
+- Support floating tags for product images via the new `spec.image.stackableVersionPolicy` field
+  ([#944]).
+- Add `/ready` endpoint to the operator Deployment, which reports the CRD installation status ([#949]).
+- Coordinators now have a default affinity to the OPA Pods when OPA authorization is configured ([#924]).
+- Add support for 483 ([#956]).
+- Support configuring an Iceberg REST catalog in the Iceberg connector, optionally authenticated
+  using OAuth2 client credentials or a bearer token ([#950], [#972]).
+- The logs of the `containerdebug` process are now collected by the Vector agent and forwarded to
+  the Vector aggregator ([#970]).
+
+### Changed
+
+- BREAKING: `spec.image.stackableVersion` must now be a full, valid semver version, e.g. `26.7.1`.
+  Abbreviated values such as `26.7` are no longer accepted ([#944]).
+- BREAKING: `spec.image.pullPolicy` now defaults to `IfNotPresent` for non-floating tags instead of
+  always defaulting to `Always` ([#944]).
+- Internal operator refactoring: introduce a build() step in the reconciler that
+  assembles all relevant Kubernetes resources before anything is applied ([#909]).
+- Bump `stackable-operator` to 0.121.0 ([#918], [#932], [#944], [#949], [#957]).
+- The RBAC ServiceAccount and RoleBinding are now built with the operator-rs `v2::rbac`
+  functions and carry the full set of recommended labels ([#913]).
+- BREAKING: The `coordinators` and `workers` roles are now required by the CRD.
+  Previously a TrinoCluster missing either role was accepted by the API server but failed reconciliation ([#913]).
+- The reconciler now applies resources and derives the cluster status in discrete
+  apply and update_status steps for the `trino_controller` ([#923]).
+- All product containers now run with `securityContext.runAsNonRoot` set to `true` to improve security ([#925]).
+- Internal operator refactoring: the Trino version is no longer passed to the catalog configuration,
+  as no catalog uses it for version-dependent behaviour anymore ([#928]).
+- Environment variable overrides (`envOverrides`) are now merged into the operator-set
+  environment variables by name, so an override replaces the operator's value instead of
+  producing a duplicated entry whose precedence depended on Kubernetes' duplicate-name
+  handling ([#932]).
+- Remove the `app.kubernetes.io/component` and `app.kubernetes.io/role-group` labels from the
+  resources they don't apply to ([#932], [#966]).
+- Make operations infallible where dependent on static inputs ([#939], [#943]).
+- Internal operator refactoring: the validated cluster carries each role's configuration in its own
+  typed fields instead of maps keyed by role, and the coordinator's role config is no longer
+  converted to the worker's shape and its listener class recovered afterwards ([#945]).
+- test: Bump vector-aggregator to 0.58.0 ([#953]).
+- test: Update OPA to 1.20.2 in integration tests ([#958]).
+- Replace the unmaintained `serde_yaml` with `yaml_serde` ([#957]).
+- All pods now set `securityContext.seccompProfile.type` to `RuntimeDefault` ([#957]).
+- Support Vector 0.58.0 ([#953], [#959], [#960]).
+- test: Bump hive to 4.2.1 ([#961]).
+- The operator Deployment runs with a restricted security context and a read-only root filesystem, so it can be deployed into namespaces that enforce the `restricted` Pod Security Standard ([#963]).
+- Add `TrinoCatalog` version `v1alpha2`, which is now the storage version. `v1alpha1` objects are
+  converted automatically by the conversion webhook, which requires the operator to maintain its
+  CRDs (the default). In `v1alpha2`, the optional `spec.connector.iceberg.metastore` is replaced
+  by the required `spec.connector.iceberg.catalog`, which is one of `rest`, `hiveMetastore` or
+  `userProvided` ([#950]).
+
+### Fixed
+
+- Fix a longstanding problem of including empty `categories`, `shortNames` and `additionalPrinterColumns` in the CRDs,
+  which could cause problems with GitOps tools (e.g. ArgoCD) reporting a diff in the custom resources.
+  See [our internal issue](https://github.com/stackabletech/hdfs-operator/issues/626) and [the fix](https://github.com/kube-rs/kube/pull/2042) for details ([#925]).
+- `S3Connection`s without a `tls` section are accepted again and configured as `s3.endpoint=http://...`.
+  Trino's native S3 file system takes the transport from the endpoint scheme, so requiring TLS was never necessary ([#928]).
+- The operator now watches all resources that it creates and early-exits the reconcile action when the
+  cluster is marked for deletion ([#934]).
+- A coordinator role group that does not set `replicas` is now counted as one replica instead of zero
+  when predicting the coordinator pods. Kubernetes runs a single pod for a `StatefulSet` with
+  `replicas: null`, but counting it as zero left `discovery.uri` out of `config.properties`
+  altogether, so no pod could find the coordinator ([#945]).
+- The `containerdebug` process writes its log file again. The operator set
+  `CONTAINERDEBUG_LOG_DIRECTORY`, which containerdebug stopped reading in its version 0.2.0 when it
+  moved to `stackable-telemetry`; the directory is now set via `FILE_LOG_DIRECTORY`. The file is
+  rotated hourly and at most two files are kept, because rotation is opt-in ([#970]).
+- A `TrinoCluster` whose name is not a valid cluster name, for example longer than 40 characters,
+  now fails its own reconcile with an error instead of panicking the operator, which then
+  crash-looped and reconciled no `TrinoCluster` at all ([#973]).
+
+### Removed
+
+- Remove support for 479 ([#956]).
+
+[#909]: https://github.com/stackabletech/trino-operator/pull/909
+[#913]: https://github.com/stackabletech/trino-operator/pull/913
+[#914]: https://github.com/stackabletech/trino-operator/pull/914
+[#918]: https://github.com/stackabletech/trino-operator/pull/918
+[#923]: https://github.com/stackabletech/trino-operator/pull/923
+[#924]: https://github.com/stackabletech/trino-operator/pull/924
+[#925]: https://github.com/stackabletech/trino-operator/pull/925
+[#928]: https://github.com/stackabletech/trino-operator/pull/928
+[#932]: https://github.com/stackabletech/trino-operator/pull/932
+[#934]: https://github.com/stackabletech/trino-operator/pull/934
+[#939]: https://github.com/stackabletech/trino-operator/pull/939
+[#943]: https://github.com/stackabletech/trino-operator/pull/943
+[#944]: https://github.com/stackabletech/trino-operator/pull/944
+[#945]: https://github.com/stackabletech/trino-operator/pull/945
+[#949]: https://github.com/stackabletech/trino-operator/pull/949
+[#950]: https://github.com/stackabletech/trino-operator/pull/950
+[#953]: https://github.com/stackabletech/trino-operator/pull/953
+[#956]: https://github.com/stackabletech/trino-operator/pull/956
+[#957]: https://github.com/stackabletech/trino-operator/pull/957
+[#958]: https://github.com/stackabletech/trino-operator/pull/958
+[#959]: https://github.com/stackabletech/trino-operator/pull/959
+[#960]: https://github.com/stackabletech/trino-operator/pull/960
+[#961]: https://github.com/stackabletech/trino-operator/pull/961
+[#963]: https://github.com/stackabletech/trino-operator/pull/963
+[#966]: https://github.com/stackabletech/trino-operator/pull/966
+[#970]: https://github.com/stackabletech/trino-operator/pull/970
+[#972]: https://github.com/stackabletech/trino-operator/pull/972
+[#973]: https://github.com/stackabletech/trino-operator/pull/973
 
 ## [26.7.0] - 2026-07-21
 
