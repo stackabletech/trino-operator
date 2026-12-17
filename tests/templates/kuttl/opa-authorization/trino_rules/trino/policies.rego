@@ -40,14 +40,11 @@ package trino
 #     }
 external_policies := data.trino_policies.policies
 
-stackable_policies := {"system_information": [{
-	# Allow graceful shutdowns
-	"user": "graceful-shutdown-user",
-	"allow": [
-		"read",
-		"write",
-	],
-}]}
+# Stackable does not add any policies of its own. In particular, there is no rule for the
+# graceful shutdown of workers: the operator authenticates that request with Trino's internal
+# shared secret, which skips authorization. A rule matching a user name would let every client
+# that can reach a worker shut it down by sending that name in the `X-Trino-User` header.
+stackable_policies := {}
 
 policies := {
 	"authorization": array.concat(

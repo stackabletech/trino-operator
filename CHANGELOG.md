@@ -10,6 +10,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Graceful shutdown of workers no longer requires OPA authorization: the `PreStop` hook now
+  authenticates its request with Trino's internal token, which Trino accepts without an authorization
+  rule. A rule that allows the user `graceful-shutdown-user` is no longer needed and should be removed
+  from custom Rego rules ([#990]).
 - Bump `stackable-operator` to 0.123.0 ([#981]).
 - Bump `stackable-operator` to 0.124.0 ([#986]).
 - All containers the operator creates now set `allowPrivilegeEscalation: false` and drop all
@@ -40,6 +44,7 @@ All notable changes to this project will be documented in this file.
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
 [#986]: https://github.com/stackabletech/trino-operator/pull/986
 [#987]: https://github.com/stackabletech/trino-operator/pull/987
+[#990]: https://github.com/stackabletech/trino-operator/pull/990
 
 ## [26.11.0] - 2026-11-20
 

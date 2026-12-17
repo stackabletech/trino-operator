@@ -82,19 +82,10 @@ test_policies_with_external_policies if {
 			"user": "testuser",
 			"privileges": ["SELECT"],
 		}],
-		"system_information": [
-			{
-				"user": "graceful-shutdown-user",
-				"allow": [
-					"read",
-					"write",
-				],
-			},
-			{
-				"user": "testuser",
-				"allow": ["read"],
-			},
-		],
+		"system_information": [{
+			"user": "testuser",
+			"allow": ["read"],
+		}],
 		"system_session_properties": [{
 			"user": "testuser",
 			"allow": true,
@@ -146,13 +137,7 @@ test_policies_with_no_external_policies if {
 			"filter": null,
 			"filter_environment": {"user": null},
 		}],
-		"system_information": [{
-			"user": "graceful-shutdown-user",
-			"allow": [
-				"read",
-				"write",
-			],
-		}],
+		"system_information": [],
 		"system_session_properties": [{"allow": true}],
 	}
 }

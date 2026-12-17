@@ -4,3 +4,6 @@ kind: TestAssert
 timeout: 300
 commands:
   - script: kubectl exec -n $NAMESPACE trino-test-opa-0 -- python /tmp/check-opa.py -n $NAMESPACE
+  # Nobody but the operator may shut a worker down: a request claiming the user name the preStop
+  # hook used to send must be refused. This must run before step 50, which stops the cluster.
+  - script: kubectl exec -n $NAMESPACE trino-test-opa-0 -- python /tmp/check-worker-shutdown-refused.py -n $NAMESPACE

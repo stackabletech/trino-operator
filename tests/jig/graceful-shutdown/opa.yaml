@@ -13,8 +13,8 @@ spec:
     roleGroups:
       default: {}
 ---
-# What the Stackable rules allow beyond the graceful shutdown: admin may run the queries the checks
-# send.
+# The Stackable rules allow nothing themselves, so this is everything OPA allows: admin may run the
+# queries the checks send.
 apiVersion: v1
 kind: ConfigMap
 metadata:
