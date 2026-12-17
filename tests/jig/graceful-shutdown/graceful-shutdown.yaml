@@ -10,7 +10,8 @@ tasks:
     timeout: 10m
     steps:
       - manifests: opa.yaml
-      # The Stackable rules, which allow `graceful-shutdown-user` to shut a worker down. They are the
+      # The Stackable rules (package `trino`, which trino.yaml points to). They have no rule for the
+      # graceful shutdown, so the drain below shows it works under OPA without one. They are the
       # opa-authorization case's, and `$jig/fromFile` cannot reach into another case's directory.
       - run: >
           kubectl create configmap trino-opa-rules -n {{ namespace }}
@@ -40,8 +41,8 @@ tasks:
       - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} none"
 
   # trino-worker-default-1 goes away while a query has tasks on it. Its preStop hook asks it to
-  # shut down, which the Stackable OPA rules allow for graceful-shutdown-user, and it leaves once
-  # its tasks are done. The query has to finish with the right result.
+  # shut down, authenticated with Trino's internal JWT, which Trino accepts without asking OPA. The
+  # worker leaves once its tasks are done. The query has to finish with the right result.
   - id: drain-worker
     needs: [check-node-uris]
     timeout: 15m
