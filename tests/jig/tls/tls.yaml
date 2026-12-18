@@ -101,3 +101,40 @@ tasks:
           http: http://trino-worker-default-0.trino-worker-default-headless.{{ namespace }}.svc.cluster.local:8080/v1/info
           pod: trino-test-helper-0
         rejected: connection refused
+
+  # The configOverrides way back to plaintext coordinator-worker traffic with server and internal TLS
+  # on, as the docs describe it: both properties, on both roles. The operator turns 8080 off, so the
+  # override of http-server.http.enabled has to win, or the nodes announce a disabled connector and
+  # fail to start (`internalUri is null`). Last, because it restarts the cluster under every other
+  # task.
+  - id: check-plaintext-internal-override
+    needs: [check-node-uris, check-worker-query, check-http-closed]
+    if: dimensions.client_security != "none" and dimensions.use_internal_tls
+    timeout: 15m
+    steps:
+      - patch:
+          apiVersion: trino.stackable.tech/v1alpha1
+          kind: TrinoCluster
+          metadata:
+            name: trino
+          spec:
+            coordinators:
+              configOverrides: &plaintext-internal
+                config.properties:
+                  internal-communication.https.required: "false"
+                  http-server.http.enabled: "true"
+            workers:
+              configOverrides: *plaintext-internal
+      # Passes only once the restarted coordinator runs and the old worker, which announces https://,
+      # is gone. The new worker may not have registered yet, so the URIs are checked again after it.
+      - check: "{{ test_dir }}/check_node_uris.sh {{ namespace }} {{ dimensions.client_security }} http"
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 1 {{ dimensions.client_security }}"
+      - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} {{ dimensions.client_security }} http"
+      - run: >
+          {{ test_dir }}/check_query.sh {{ namespace }} {{ dimensions.client_security }} 60175
+          "SELECT count(*) FROM tpch.tiny.lineitem"
+      - run:
+          http: http://trino-worker-default-0.trino-worker-default-headless.{{ namespace }}.svc.cluster.local:8080/v1/info
+          pod: trino-test-helper-0
+          response:
+            status: 200

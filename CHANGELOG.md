@@ -35,14 +35,14 @@ All notable changes to this project will be documented in this file.
 - BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
   traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
   between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
-  certificates are. To keep plaintext traffic, set `internal-communication.https.required: "false"`
-  in the `config.properties` `configOverrides` of both roles ([#987]).
+  certificates are. To keep plaintext traffic, set `internalSecretClass` to `null` ([#987]).
 - The Trino Pods and role group headless Services now also declare the port that
   coordinator-worker traffic uses for the configured TLS settings ([#987]).
 - BREAKING: With `spec.clusterConfig.tls.serverSecretClass` and `internalSecretClass` both set (the
-  default), Trino no longer listens on the plaintext HTTP port 8080. To keep it open, e.g. for
-  plaintext coordinator-worker traffic, set `http-server.http.enabled: "true"` in the
-  `config.properties` `configOverrides` of both roles ([#992]).
+  default), Trino no longer listens on the plaintext HTTP port 8080. To keep plaintext
+  coordinator-worker traffic, set `internalSecretClass` to `null`. If you turn internal TLS off
+  with `internal-communication.https.required: "false"` in `configOverrides` instead, also set
+  `http-server.http.enabled: "true"` on both roles, or the Pods crashloop ([#992]).
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
