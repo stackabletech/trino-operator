@@ -1,12 +1,17 @@
-# A worker drains through a graceful shutdown while internal traffic is HTTPS and the client
-# endpoint is plain HTTP: the preStop hook reaches the worker on 8080, the running query's tasks on
-# that worker finish over 8443, and the query returns the right result.
+# A worker drains through a graceful shutdown while internal traffic is HTTPS, and the running
+# query's tasks on that worker finish over 8443 with the right result. With a plain HTTP client
+# endpoint (`none`), the preStop hook reaches the worker on 8080. With server TLS as well (`tls`),
+# Trino does not listen on 8080, and the hook reaches the worker on 8443.
 dimensions:
   - trino_version: last
+  - client_security
 
 tasks:
 
+  # Client authentication is out of scope here, so every task is skipped with `tls_auth`: jig does
+  # not skip the dependents of a task skipped by its condition.
   - id: install-opa
+    if: dimensions.client_security != "tls_auth"
     timeout: 10m
     steps:
       - manifests: opa.yaml
@@ -22,30 +27,34 @@ tasks:
       - manifests: ../opa-assert.yaml
 
   - id: install-trino
+    if: dimensions.client_security != "tls_auth"
     needs: [install-opa]
     timeout: 20m
     steps:
       - manifests: trino.yaml
 
   - id: check-workers
+    if: dimensions.client_security != "tls_auth"
     needs: [install-trino]
     timeout: 5m
     steps:
-      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 none"
+      - check: "{{ test_dir }}/check_workers.sh {{ namespace }} 2 {{ dimensions.client_security }}"
 
   # The drain below has to run over the HTTPS internal traffic the operator configures.
   - id: check-node-uris
+    if: dimensions.client_security != "tls_auth"
     needs: [check-workers]
     timeout: 5m
     steps:
-      - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} none"
+      - run: "{{ test_dir }}/check_node_uris.sh {{ namespace }} {{ dimensions.client_security }}"
 
   # trino-worker-default-1 goes away while a query has tasks on it. Its preStop hook asks it to
   # shut down, authenticated with Trino's internal JWT, which Trino accepts without asking OPA. The
   # worker leaves once its tasks are done. The query has to finish with the right result.
   - id: drain-worker
+    if: dimensions.client_security != "tls_auth"
     needs: [check-node-uris]
     timeout: 15m
     steps:
-      - run: ./drain_worker.sh {{ namespace }}
+      - run: ./drain_worker.sh {{ namespace }} {{ dimensions.client_security }}
       - manifests: scaled-assert.yaml

@@ -3,12 +3,13 @@
 # away, trino-worker-default-1. That worker has to log the shutdown request its preStop hook sends
 # while the query still runs, and the query has to finish with the right result.
 #
-#   drain_worker.sh <namespace>
+#   drain_worker.sh <namespace> none|tls
 set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$0")/../trino_client.sh"
 
-trino_client_init "${1:?usage: drain_worker.sh <namespace>}" none
+USAGE="usage: drain_worker.sh <namespace> none|tls"
+trino_client_init "${1:?$USAGE}" "${2:?$USAGE}"
 REMOVED_POD=trino-worker-default-1
 # Long enough to still run when the worker is asked to shut down: one split per worker, each
 # generating tens of millions of rows.

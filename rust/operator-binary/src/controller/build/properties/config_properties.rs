@@ -28,6 +28,8 @@ const DISCOVERY_URI: &str = "discovery.uri";
 // `--etc-dir`; the file must be listed here explicitly (see trinodb/trino `EventListenerManager`).
 const EVENT_LISTENER_CONFIG_FILES: &str = "event-listener.config-files";
 const HTTP_SERVER_HTTP_PORT: &str = "http-server.http.port";
+// Turns the plaintext HTTP connector on 8080 off. Trino enables it by default.
+const HTTP_SERVER_HTTP_ENABLED: &str = "http-server.http.enabled";
 const QUERY_MAX_MEMORY: &str = "query.max-memory";
 const QUERY_MAX_MEMORY_PER_NODE: &str = "query.max-memory-per-node";
 // - server tls
@@ -193,6 +195,12 @@ pub fn build(
             STACKABLE_TLS_STORE_PASSWORD.to_string(),
         );
     }
+    // With server and internal TLS, clients, probes, the preStop hook and coordinator-worker
+    // traffic all use HTTPS, so nothing needs plaintext HTTP on 8080. Left on, Trino would serve it
+    // on every Pod, although the port is neither declared nor offered on the Listener.
+    if server_tls_enabled && internal_tls_enabled {
+        props.insert(HTTP_SERVER_HTTP_ENABLED.to_string(), "false".to_string());
+    }
     if internal_tls_enabled {
         props.insert(
             INTERNAL_COMMUNICATION_HTTPS_REQUIRED.to_string(),
@@ -274,6 +282,8 @@ pub fn build(
 
 #[cfg(test)]
 mod tests {
+    use rstest::rstest;
+
     use super::*;
     use crate::{
         config::lineage::ResolvedLineageConfig,
@@ -686,5 +696,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// With server and internal TLS, nothing uses plaintext HTTP, so Trino must not listen on 8080.
+    #[test]
+    fn http_connector_disabled_with_server_and_internal_tls() {
+        let cluster = validated_cluster_from_yaml(&tls_yaml("tls", "tls", "{}"));
+        for role in [TrinoRole::Coordinator, TrinoRole::Worker] {
+            let props = build_for(&cluster, role.clone());
+            assert_eq!(
+                props.get("http-server.http.enabled").map(String::as_str),
+                Some("false"),
+                "{role:?}"
+            );
+        }
+    }
+
+    /// In every other setup, clients or coordinator-worker traffic use 8080.
+    #[rstest]
+    #[case::server_tls_only("tls", "null")]
+    #[case::internal_tls_only("null", "tls")]
+    #[case::no_tls("null", "null")]
+    fn http_connector_left_on_without_both_tls(
+        #[case] server_secret_class: &str,
+        #[case] internal_secret_class: &str,
+    ) {
+        let cluster = validated_cluster_from_yaml(&tls_yaml(
+            server_secret_class,
+            internal_secret_class,
+            "{}",
+        ));
+        for role in [TrinoRole::Coordinator, TrinoRole::Worker] {
+            let props = build_for(&cluster, role.clone());
+            assert_ne!(
+                props.get("http-server.http.enabled").map(String::as_str),
+                Some("false"),
+                "{role:?}"
+            );
+        }
+    }
+
+    /// The operator sets the property before the user overrides are applied, so a user can turn
+    /// the connector back on, or off where the operator leaves it on.
+    #[rstest]
+    #[case::enabled_with_both_tls("tls", "tls", "true")]
+    #[case::disabled_without_tls("null", "null", "false")]
+    fn config_override_of_http_enabled_wins(
+        #[case] server_secret_class: &str,
+        #[case] internal_secret_class: &str,
+        #[case] value: &str,
+    ) {
+        let cluster = validated_cluster_from_yaml(&tls_yaml(
+            server_secret_class,
+            internal_secret_class,
+            &format!("{{http-server.http.enabled: \"{value}\"}}"),
+        ));
+        let props = build_for(&cluster, TrinoRole::Worker);
+        assert_eq!(
+            props.get("http-server.http.enabled").map(String::as_str),
+            Some(value)
+        );
     }
 }

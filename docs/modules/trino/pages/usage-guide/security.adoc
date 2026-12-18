@@ -228,6 +228,13 @@ Every coordinator and worker announces an `https://` address on port 8443 (`inte
 This also applies when `serverSecretClass` is `null`: the HTTPS port 8443 is then enabled for the internal traffic, but not exposed.
 NetworkPolicies or service mesh rules have to allow port 8443 between the Trino Pods.
 
+The Trino Pods listen on these HTTP(S) ports, depending on the TLS settings (the metrics port is not affected):
+
+* No TLS: 8080 (HTTP) for clients and coordinator-worker traffic.
+* Internal TLS only: 8080 (HTTP) for clients, 8443 (HTTPS) for coordinator-worker traffic.
+* Server TLS only: 8443 (HTTPS) for clients, 8080 (HTTP) for coordinator-worker traffic.
+* Server and internal TLS (the default): only 8443 (HTTPS). The operator sets `http-server.http.enabled=false`, so nothing listens on 8080.
+
 The coordinator connects to each node at its Pod FQDN (`<pod>.<statefulset>-headless.<namespace>.svc.cluster.local`).
 The certificate that node presents on its HTTPS port must be valid for that name: the server TLS certificate when `serverSecretClass` is set, otherwise the internal TLS certificate.
 If it is not, queries that run on workers fail.
@@ -240,6 +247,47 @@ If `serverSecretClass` is `null`, clients can only reach the cluster via HTTP:
 ----
 ./trino.jar --debug --server http://172.18.0.3:31748 --user=admin
 ----
+
+==== Plaintext coordinator-worker traffic
+
+To send coordinator-worker traffic unencrypted, set `internalSecretClass` to `null`:
+
+[source,yaml]
+----
+spec:
+  clusterConfig:
+    tls:
+      internalSecretClass: null
+----
+
+The nodes then talk to each other over HTTP on port 8080, and the operator declares that port on the Pods and headless Services.
+Apply the manifest with `kubectl apply --server-side` or `kubectl create`: a client-side `kubectl apply` drops the `null` and the default SecretClass `tls` is used.
+Clients keep using HTTPS on port 8443 if `serverSecretClass` is set.
+
+Alternatively, keep `internalSecretClass` set and turn the internal TLS off with `configOverrides`.
+Set *both* properties below, on *both* the coordinators and the workers:
+
+[source,yaml]
+----
+spec:
+  coordinators:
+    configOverrides:
+      config.properties:
+        internal-communication.https.required: "false"
+        http-server.http.enabled: "true"
+  workers:
+    configOverrides:
+      config.properties:
+        internal-communication.https.required: "false"
+        http-server.http.enabled: "true"
+----
+
+IMPORTANT: With `serverSecretClass` and `internalSecretClass` both set (the default), port 8080 is closed.
+`internal-communication.https.required: "false"` alone makes the nodes announce an address on that closed port, and the Pods crashloop with `NullPointerException: internalUri is null`.
+`http-server.http.enabled: "true"` opens the port again.
+
+The operator does not read these overrides, so it does not declare port 8080 on the Pods or headless Services.
+NetworkPolicies and service mesh rules have to allow port 8080 between the Trino Pods.
 
 ==== Verify that the internal traffic is encrypted
 

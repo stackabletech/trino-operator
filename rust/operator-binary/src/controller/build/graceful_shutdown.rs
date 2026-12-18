@@ -196,7 +196,7 @@ mod tests {
     use crate::{
         config::fault_tolerant_execution::ResolvedFaultTolerantExecutionConfig,
         controller::build::properties::test_support::{
-            MINIMAL_TRINO_YAML, empty_derefs, validated_cluster_from_yaml,
+            MINIMAL_TRINO_YAML, empty_derefs, tls_yaml, validated_cluster_from_yaml,
             validated_cluster_from_yaml_with_derefs,
         },
         crd::Container,
@@ -426,6 +426,46 @@ mod tests {
         assert_eq!(spec.termination_grace_period_seconds, Some(900));
         // Coordinators do not get a graceful-shutdown pre-stop hook.
         assert!(trino_builder.build().lifecycle.is_none());
+    }
+
+    /// With server and internal TLS, Trino does not listen on 8080, so the preStop hook has to send
+    /// its shutdown request to 8443 over https.
+    #[test]
+    fn pre_stop_hook_uses_https_port_with_server_and_internal_tls() {
+        let cluster = validated_cluster_from_yaml(&tls_yaml("tls", "tls", "{}"));
+        let merged = &cluster
+            .worker_role_group_configs
+            .values()
+            .next()
+            .expect("the fixture defines a worker role group")
+            .config;
+        let mut pod_builder = PodBuilder::new();
+        let mut trino_builder = new_container_builder(Container::Trino.name());
+        add_graceful_shutdown_config(
+            &cluster,
+            &TrinoRole::Worker,
+            merged,
+            &mut pod_builder,
+            &mut trino_builder,
+        )
+        .expect("the graceful shutdown config applies to the worker");
+
+        let command = trino_builder
+            .build()
+            .lifecycle
+            .expect("the worker container has a lifecycle")
+            .pre_stop
+            .expect("the worker lifecycle has a pre-stop hook")
+            .exec
+            .expect("the pre-stop hook is an exec action")
+            .command
+            .expect("the exec action has a command");
+        let script = command.last().expect("the command has a script");
+        assert!(
+            script.contains(" https://127.0.0.1:8443/v1/info/state "),
+            "the shutdown request goes to https on 8443: {script}"
+        );
+        assert!(!script.contains(":8080"), "{script}");
     }
 
     /// The shutdown request must authenticate with the internal JWT, not with a user name that any

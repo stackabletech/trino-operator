@@ -9,3 +9,7 @@ commands:
   - script: kubectl get -n $NAMESPACE configmap trino-coordinator-default -o yaml | grep "internal-communication.https.truststore.path"
   - script: kubectl get -n $NAMESPACE configmap trino-coordinator-default -o yaml | grep "internal-communication.https.truststore.key"
 {% endif %}
+{% if test_scenario['values']['use-tls'] == 'true' and test_scenario['values']['use-internal-tls'] == 'true' %}
+  - script: kubectl exec -n $NAMESPACE trino-test-helper-0 -- curl -s http://trino-coordinator-default-headless.$NAMESPACE.svc.cluster.local:8080/v1/info; test $? -eq 7
+  - script: kubectl exec -n $NAMESPACE trino-test-helper-0 -- curl -s http://trino-worker-default-headless.$NAMESPACE.svc.cluster.local:8080/v1/info; test $? -eq 7
+{% endif %}

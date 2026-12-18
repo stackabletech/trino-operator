@@ -33,6 +33,7 @@ commands:
         coordinator=true
         discovery.uri=https\://trino-coordinator-default-0.trino-coordinator-default-headless.__NAMESPACE__.svc.cluster.local\:8443
         http-server.authentication.type=PASSWORD
+        http-server.http.enabled=false
         http-server.https.enabled=true
         http-server.https.keystore.key=changeit
         http-server.https.keystore.path=/stackable/server_tls/keystore.p12
@@ -386,6 +387,7 @@ commands:
       config.properties: |
         coordinator=false
         discovery.uri=https\://trino-coordinator-default-0.trino-coordinator-default-headless.__NAMESPACE__.svc.cluster.local\:8443
+        http-server.http.enabled=false
         http-server.https.enabled=true
         http-server.https.keystore.key=changeit
         http-server.https.keystore.path=/stackable/server_tls/keystore.p12

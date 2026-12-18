@@ -118,10 +118,26 @@ fn listener_ports(cluster: &ValidatedCluster) -> Vec<ListenerPort> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use rstest::rstest;
     use strum::IntoEnumIterator;
 
     use super::*;
-    use crate::controller::{app_version_label, validated_cluster};
+    use crate::{
+        controller::{
+            app_version_label,
+            build::properties::test_support::{tls_yaml, validated_cluster_from_yaml},
+            validated_cluster,
+        },
+        crd::{HTTP_PORT, HTTP_PORT_NAME, HTTPS_PORT, HTTPS_PORT_NAME},
+    };
+
+    /// The ports of the group listener as `(name, port)` pairs.
+    fn listener_port_pairs(cluster: &ValidatedCluster) -> Vec<(String, i32)> {
+        listener_ports(cluster)
+            .into_iter()
+            .map(|port| (port.name, port.port))
+            .collect()
+    }
 
     #[test]
     fn test_constants() {
@@ -179,5 +195,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The Listener carries only the port clients use, never the coordinator-worker one.
+    #[rstest]
+    #[case::no_tls("null", "null", HTTP_PORT_NAME, HTTP_PORT)]
+    #[case::internal_tls_only("null", "tls", HTTP_PORT_NAME, HTTP_PORT)]
+    #[case::server_tls_only("tls", "null", HTTPS_PORT_NAME, HTTPS_PORT)]
+    #[case::server_and_internal_tls("tls", "tls", HTTPS_PORT_NAME, HTTPS_PORT)]
+    fn listener_offers_only_client_port(
+        #[case] server_secret_class: &str,
+        #[case] internal_secret_class: &str,
+        #[case] expected_name: &str,
+        #[case] expected_port: stackable_operator::v2::types::common::Port,
+    ) {
+        let cluster = validated_cluster_from_yaml(&tls_yaml(
+            server_secret_class,
+            internal_secret_class,
+            "{}",
+        ));
+        assert_eq!(
+            listener_port_pairs(&cluster),
+            vec![(expected_name.to_string(), expected_port.into())]
+        );
     }
 }

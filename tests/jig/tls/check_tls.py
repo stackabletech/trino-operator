@@ -78,6 +78,12 @@ def main():
         choices=["none", "tls", "tls_auth"],
         help="the client_security dimension for this combination",
     )
+    parser.add_argument(
+        "--internal-tls",
+        required=True,
+        type=lambda v: v.lower() == "true",
+        help="the use_internal_tls dimension: 8080 is checked by check-http-closed instead",
+    )
     args = parser.parse_args()
     host = COORDINATOR.format(namespace=args.namespace)
 
@@ -98,13 +104,17 @@ def main():
         return
 
     # With authentication on, Trino refuses to authenticate over HTTP at all: 403 "Authentication
-    # over HTTP is not enabled".
-    must_fail(
-        "a query over plaintext 8080",
-        plain(host),
-        trino.exceptions.HttpError,
-        "error 403",
-    )
+    # over HTTP is not enabled". With internal TLS as well, 8080 has no listener to answer at all;
+    # check-http-closed decides that.
+    if args.internal_tls:
+        observe("plaintext on 8080", plain(host))
+    else:
+        must_fail(
+            "a query over plaintext 8080",
+            plain(host),
+            trino.exceptions.HttpError,
+            "error 403",
+        )
 
     must_work(
         "https with the right password", secure(host, TRUSTED_CA, password="admin")

@@ -32,10 +32,14 @@ spec:
     pullPolicy: IfNotPresent
   clusterConfig:
     catalogLabelSelector: {}
-    # The client endpoint stays plain HTTP, so the preStop hook's shutdown request goes to 8080,
-    # while the internal traffic goes over HTTPS on 8443.
+    # The internal traffic goes over HTTPS on 8443. With a plain HTTP client endpoint, the preStop
+    # hook's shutdown request goes to 8080; with server TLS, it goes to 8443 as well.
     tls:
+{%- if dimensions.client_security == "tls" %}
+      serverSecretClass: tls
+{%- else %}
       serverSecretClass: null
+{%- endif %}
       internalSecretClass: trino-internal-tls-{{ namespace }}
     authorization:
       opa:
