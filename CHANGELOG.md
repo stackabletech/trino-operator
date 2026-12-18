@@ -46,6 +46,10 @@ All notable changes to this project will be documented in this file.
 [#987]: https://github.com/stackabletech/trino-operator/pull/987
 [#990]: https://github.com/stackabletech/trino-operator/pull/990
 
+## [26.7.1] - 2026-12-16
+
+This release only contains dependency updates.
+
 ## [26.11.0] - 2026-11-20
 
 ## [26.11.0-rc1] - 2026-11-19
