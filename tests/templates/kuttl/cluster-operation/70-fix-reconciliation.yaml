@@ -1,0 +1,11 @@
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+spec:
+  clusterConfig:
+    authentication: []
+  clusterOperation:
+    stopped: false
+    reconciliationPaused: false

@@ -1,0 +1,37 @@
+---
+# The status must show that the current spec is not applied, while the cluster is still available.
+# The conditions must be updated nevertheless, which the ReconciliationPaused condition shows.
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+metadata:
+  name: fail-reconciliation
+timeout: 120
+resourceRefs:
+  - apiVersion: trino.stackable.tech/v1alpha1
+    kind: TrinoCluster
+    name: trino
+    ref: trino
+assertAll:
+  - celExpr: trino.status.observedGeneration < trino.metadata.generation
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+status:
+  conditions:
+    - type: Available
+      status: "True"
+    - type: ReconciliationPaused
+      status: "True"
+    - type: Stopped
+      status: "False"
+---
+# The error is published as an Event.
+apiVersion: events.k8s.io/v1
+kind: Event
+type: Warning
+reason: Dereference
+regarding:
+  kind: TrinoCluster
+  name: trino

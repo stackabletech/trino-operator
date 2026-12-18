@@ -7,6 +7,12 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Add the `config.containerdebug` field to roles and role groups ([#967]).
+- Add `status.observedGeneration` to the status of the TrinoCluster. It is the
+  `metadata.generation` which was last reconciled successfully. If it is lower than the current
+  one, then the current spec is not applied ([#984]).
+- Add `status.reconciledByOperatorVersion` to the status of the TrinoCluster. It is the version of
+  the operator which last reconciled the cluster successfully, so it shows whether the cluster
+  was reconciled after an operator upgrade ([#984]).
 
 ### Changed
 
@@ -32,6 +38,10 @@ All notable changes to this project will be documented in this file.
   at a byte inside a multi-byte character, which put the operator into `CrashLoopBackOff` and
   stopped the reconciliation of every Trino cluster until the object was deleted. The object
   is now rejected with a reconciliation error ([#981]).
+- Update the conditions of the TrinoCluster if the reconciliation failed. Before, they kept
+  showing the state of the last successful reconciliation, e.g. `Available=True` or
+  `ReconciliationPaused=True`. The error itself is not part of the status, it is only published
+  as an Event ([#984]).
 - BREAKING: With `spec.clusterConfig.tls.internalSecretClass` set (the default), coordinator-worker
   traffic is now encrypted and uses port 8443 instead of 8080. NetworkPolicies must allow 8443
   between the Trino Pods, and the node certificates must be valid for the Pod FQDN, which `autoTls`
@@ -42,6 +52,7 @@ All notable changes to this project will be documented in this file.
 
 [#967]: https://github.com/stackabletech/trino-operator/pull/967
 [#981]: https://github.com/stackabletech/trino-operator/pull/981
+[#984]: https://github.com/stackabletech/trino-operator/pull/984
 [#986]: https://github.com/stackabletech/trino-operator/pull/986
 [#987]: https://github.com/stackabletech/trino-operator/pull/987
 [#990]: https://github.com/stackabletech/trino-operator/pull/990

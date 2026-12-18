@@ -1,0 +1,30 @@
+# The current spec is not applied, so observedGeneration stays at the generation which was applied
+# before the task, while the cluster is still available. The ReconciliationPaused condition shows
+# that the conditions are updated nevertheless.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+  labels:
+    jig.stackable.tech/assertion: match
+  generation: {$jig/gt: "{{ vars.applied_generation }}"}
+status:
+  observedGeneration: {$jig/le: "{{ vars.applied_generation }}"}
+  conditions[type=Available]:
+    status: "True"
+  conditions[type=ReconciliationPaused]:
+    status: "True"
+  conditions[type=Stopped]:
+    status: "False"
+---
+# The error is published as an Event.
+apiVersion: events.k8s.io/v1
+kind: Event
+metadata:
+  labels:
+    jig.stackable.tech/assertion: any
+regarding:
+  kind: TrinoCluster
+  name: trino
+type: Warning
+reason: Dereference

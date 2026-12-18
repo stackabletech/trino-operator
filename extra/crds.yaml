@@ -3749,6 +3749,22 @@ spec:
                   - type
                   type: object
                 type: array
+              observedGeneration:
+                description: |-
+                  The `metadata.generation` which was last reconciled successfully. If it is lower than
+                  the current one, then the current spec is not applied, either because the operator has
+                  not processed it yet or because the reconciliation failed. Errors are published as
+                  Events.
+                format: int64
+                nullable: true
+                type: integer
+              reconciledByOperatorVersion:
+                description: |-
+                  The version of the operator which last reconciled the cluster successfully. After an
+                  operator upgrade, it is the previous version until the new operator has reconciled the
+                  cluster.
+                nullable: true
+                type: string
             type: object
         required:
         - spec
