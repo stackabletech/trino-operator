@@ -405,6 +405,8 @@ pub mod versioned {
         /// the current one, then the current spec is not applied, either because the operator has
         /// not processed it yet or because the reconciliation failed. Errors are published as
         /// Events.
+        ///
+        /// A paused reconciliation also updates it, without applying the spec.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub observed_generation: Option<i64>,
 

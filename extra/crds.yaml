@@ -3755,6 +3755,8 @@ spec:
                   the current one, then the current spec is not applied, either because the operator has
                   not processed it yet or because the reconciliation failed. Errors are published as
                   Events.
+
+                  A paused reconciliation also updates it, without applying the spec.
                 format: int64
                 nullable: true
                 type: integer
