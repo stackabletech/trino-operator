@@ -108,7 +108,7 @@ fn build_status(
     };
 
     v1alpha1::TrinoClusterStatus {
-        conditions: build_cluster_conditions(trino, Some(stateful_sets)),
+        conditions: build_cluster_conditions(trino, stateful_sets),
         observed_generation: trino.metadata.generation,
         reconciled_by_operator_version,
     }
@@ -116,10 +116,10 @@ fn build_status(
 
 fn build_cluster_conditions(
     trino: &v1alpha1::TrinoCluster,
-    stateful_sets: Option<Vec<StatefulSet>>,
+    stateful_sets: Vec<StatefulSet>,
 ) -> Vec<ClusterCondition> {
     // Trino consists only of StatefulSets.
-    let sts_cond_builder = StatefulSetConditionBuilder::from_stateful_sets(stateful_sets);
+    let sts_cond_builder = StatefulSetConditionBuilder::from_stateful_sets(Some(stateful_sets));
 
     let cluster_operation_cond_builder =
         ClusterOperationsConditionBuilder::new(&trino.spec.cluster_operation);
@@ -231,12 +231,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::available(Some(vec![stateful_set(1, 1)]), ClusterConditionStatus::True)]
-    #[case::replicas_missing(Some(vec![stateful_set(2, 1)]), ClusterConditionStatus::False)]
-    #[case::no_stateful_sets(Some(vec![]), ClusterConditionStatus::False)]
-    #[case::unknown(None, ClusterConditionStatus::Unknown)]
+    #[case::available(vec![stateful_set(1, 1)], ClusterConditionStatus::True)]
+    #[case::replicas_missing(vec![stateful_set(2, 1)], ClusterConditionStatus::False)]
+    #[case::no_stateful_sets(vec![], ClusterConditionStatus::False)]
     fn availability_is_derived_from_the_stateful_sets(
-        #[case] stateful_sets: Option<Vec<StatefulSet>>,
+        #[case] stateful_sets: Vec<StatefulSet>,
         #[case] expected_status: ClusterConditionStatus,
     ) {
         let conditions = build_cluster_conditions(&trino(1), stateful_sets);
@@ -252,7 +251,7 @@ mod tests {
         let mut trino = trino(1);
         trino.spec.cluster_operation.reconciliation_paused = true;
 
-        let conditions = build_cluster_conditions(&trino, Some(vec![stateful_set(1, 1)]));
+        let conditions = build_cluster_conditions(&trino, vec![stateful_set(1, 1)]);
 
         assert_eq!(
             ClusterConditionStatus::True,
