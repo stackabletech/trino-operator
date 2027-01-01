@@ -1698,7 +1698,7 @@ dependencies = [
 [[package]]
 name = "k8s-version"
 version = "0.1.5"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "darling",
  "regex",
@@ -3158,7 +3158,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "stackable-certs"
 version = "0.6.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "const-oid",
  "ecdsa",
@@ -3182,7 +3182,7 @@ dependencies = [
 [[package]]
 name = "stackable-operator"
 version = "0.124.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "base16ct",
  "base64 0.23.1",
@@ -3228,7 +3228,7 @@ dependencies = [
 [[package]]
 name = "stackable-operator-derive"
 version = "0.3.2"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -3239,7 +3239,7 @@ dependencies = [
 [[package]]
 name = "stackable-shared"
 version = "0.3.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "jiff 1.1.1",
  "k8s-openapi",
@@ -3256,7 +3256,7 @@ dependencies = [
 [[package]]
 name = "stackable-telemetry"
 version = "0.7.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "axum",
  "clap",
@@ -3305,7 +3305,7 @@ dependencies = [
 [[package]]
 name = "stackable-versioned"
 version = "0.16.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "kube",
  "schemars",
@@ -3318,7 +3318,7 @@ dependencies = [
 [[package]]
 name = "stackable-versioned-macros"
 version = "0.16.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "convert_case",
  "darling",
@@ -3335,7 +3335,7 @@ dependencies = [
 [[package]]
 name = "stackable-webhook"
 version = "0.12.0"
-source = "git+https://github.com/stackabletech/operator-rs.git?tag=stackable-operator-0.124.0#06ac36e69de68006aa5a837a7b260fbb08308960"
+source = "git+https://github.com/stackabletech//operator-rs.git?branch=feat%2Fstatus-on-failed-reconcile#58f2288df685cd265b2cbceba29535333ba414f7"
 dependencies = [
  "arc-swap",
  "async-trait",

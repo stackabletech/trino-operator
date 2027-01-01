@@ -1,0 +1,28 @@
+---
+# The status must show that the spec is applied once it can be reconciled again.
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+metadata:
+  name: fix-reconciliation
+timeout: 600
+resourceRefs:
+  - apiVersion: trino.stackable.tech/v1alpha1
+    kind: TrinoCluster
+    name: trino
+    ref: trino
+assertAll:
+  - celExpr: trino.status.observedGeneration == trino.metadata.generation
+  - celExpr: trino.status.reconciledByOperatorVersion != ""
+---
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+status:
+  conditions:
+    - type: Available
+      status: "True"
+    - type: ReconciliationPaused
+      status: "False"
+    - type: Stopped
+      status: "False"

@@ -1,0 +1,16 @@
+# The spec is applied once it can be reconciled again.
+apiVersion: trino.stackable.tech/v1alpha1
+kind: TrinoCluster
+metadata:
+  name: trino
+  labels:
+    jig.stackable.tech/assertion: match
+status:
+  observedGeneration: {$jig/sameAs: metadata.generation}
+  reconciledByOperatorVersion: {$jig/notEmpty: true}
+  conditions[type=Available]:
+    status: "True"
+  conditions[type=ReconciliationPaused]:
+    status: "False"
+  conditions[type=Stopped]:
+    status: "False"
